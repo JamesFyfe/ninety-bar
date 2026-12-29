@@ -89,6 +89,8 @@ function clearEdges() {
   input.repairKey = input.tool = input.choice = null
 }
 
+/** Dev only: play-tests run the game faster than life. */
+const dev = { speed: 1 }
 const STEP = 1 / 60
 const END_DELAY = 2.2 // seconds to watch the ending before the results screen
 let acc = 0
@@ -98,7 +100,7 @@ let ended = 0
 /** Called once per rendered frame by the canvas. */
 export function advance(delta: number) {
   if (useApp.getState().screen !== 'playing') return
-  acc += Math.min(delta, 0.1)
+  acc += Math.min(delta * dev.speed, 0.1)
   while (acc >= STEP) {
     acc -= STEP
     const events = stepRun(live.run, input, STEP)
@@ -120,4 +122,4 @@ export function advance(delta: number) {
 }
 
 // Handles for automated play-testing in dev builds.
-if (import.meta.env.DEV) Object.assign(window, { __nb: { live, input, useApp } })
+if (import.meta.env.DEV) Object.assign(window, { __nb: { live, input, useApp, onGameEvent, dev } })

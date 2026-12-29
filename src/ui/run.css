@@ -47,6 +47,10 @@
 
 /* The heart */
 .question { left: 50%; bottom: 24px; transform: translateX(-50%); width: min(620px, calc(100vw - 640px)); display: grid; gap: 8px; justify-items: center; }
+/* The words go up and the choices stay down, so the rover shows between them. */
+.hud:not(.touch) .question { top: 136px; grid-template-rows: auto 1fr auto auto; pointer-events: none; }
+.hud:not(.touch) .answers { grid-row: 3; }
+.hud:not(.touch) .question-help { grid-row: 4; }
 .ui .question-text { padding: 9px 26px 13px; font-size: 27px; font-weight: 700; line-height: 1.2; text-align: center; text-wrap: balance; }
 .question-text span { display: block; }
 .answers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }

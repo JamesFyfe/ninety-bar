@@ -76,10 +76,16 @@ export function repairHand(roll: () => number, skill = 0.8) {
   }
 }
 
-export function playRun(seed: number, meta: Meta, plan: BotPlan): BotRun {
-  const region = plan.region ?? 'plains', job = plan.job ?? null
-  const state = createRun(seed, meta, { region, job })
-  const events: GameEvent[] = []
+export interface Player {
+  /** what to press for the next step */
+  decide: () => Input
+  /** tell it what just happened */
+  react: (e: GameEvent) => void
+}
+
+/** A player for one run, given the live state. Call decide once per simulation step. */
+export function makePlayer(state: GameState, plan: BotPlan, seed: number): Player {
+  const { region } = state, job = state.job?.job ?? null
   // The bot's own dice, separate from the run's
   let dice = (Math.abs(seed) * 48271 + 11) % 2147483647
   const roll = () => (dice = (dice * 48271) % 2147483647) / 2147483647
@@ -209,19 +215,31 @@ export function playRun(seed: number, meta: Meta, plan: BotPlan): BotRun {
     if (d > 28 && Math.abs(turn) < 0.12 && !s.vents.some((v) => v.mode !== 'quiet' && far(v, r) < 30)) use(s, input, 'jets')
   }
 
-  for (let i = 0; i < 60 * 600; i++) {
-    const s = state
-    if (s.phase === 'escaped' || s.phase === 'lost') break
-    const input = idleInput()
-    if (s.phase === 'descent') {
-      input.action = plan.brakes !== false && s.craft.altitude < 62
-      input.steer = clamp1(-s.craft.x / 6)
-      input.throttle = clamp1(s.craft.z / 6)
-    } else if (s.phase === 'surface') surface(s, input)
-    for (const e of stepRun(state, input, STEP)) {
-      events.push(e)
+  return {
+    decide() {
+      const s = state, input = idleInput()
+      if (s.phase === 'descent') {
+        input.action = plan.brakes !== false && s.craft.altitude < 62
+        input.steer = clamp1(-s.craft.x / 6)
+        input.throttle = clamp1(s.craft.z / 6)
+      } else if (s.phase === 'surface') surface(s, input)
+      return input
+    },
+    react(e) {
       if (e.type === 'landed') think = 1.2
       if (e.type === 'sample' || e.type === 'partBroke' || e.type === 'repaired') think = Math.max(think, 0.8)
+    },
+  }
+}
+
+export function playRun(seed: number, meta: Meta, plan: BotPlan): BotRun {
+  const state = createRun(seed, meta, { region: plan.region ?? 'plains', job: plan.job ?? null })
+  const events: GameEvent[] = []
+  const player = makePlayer(state, plan, seed)
+  for (let i = 0; i < 60 * 600 && state.phase !== 'escaped' && state.phase !== 'lost'; i++) {
+    for (const e of stepRun(state, player.decide(), STEP)) {
+      events.push(e)
+      player.react(e)
     }
   }
   return { state, events }

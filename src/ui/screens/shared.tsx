@@ -64,7 +64,7 @@ const FIND_NAME = { signal: 'Signals', recorder: 'Recorders', keystone: 'Keyston
 /** How far the story has got in one region: "Recorders 1 of 3". */
 export function StoryCount({ meta, region }: { meta: Meta; region: RegionId }) {
   const kind = STORY_KIND[region]
-  if (!kind) return <span className="story-count">{meta.ending ? 'Nothing lit down there now' : 'One light, still lit'}</span>
+  if (!kind) return <span className="story-count">{meta.ending === 'silence' ? 'Nothing lit down there now' : 'One light, still lit'}</span>
   const found = storyFoundIn(meta, region)
   return <span className="story-count"><Pips found={found} />{FIND_NAME[kind]} {found} of 3</span>
 }

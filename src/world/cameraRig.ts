@@ -7,6 +7,7 @@ const pos = new Vector3(), look = new Vector3(), v = new Vector3()
 
 const LANDER_CLEAR = 4.8 // the camera stays outside this radius of the lander where it can
 const MIN_BACK = 3.2
+const HEART_CLEAR = 8 // it goes round the heart, never through it
 
 /** How far behind (x, z) the camera can sit, looking along (fx, fz), before it enters the lander. */
 function roomBehind(x: number, z: number, fx: number, fz: number, wanted: number) {
@@ -75,7 +76,8 @@ export class CameraRig {
     this.near += ((r.drilling || run.repair ? 1 : run.nearDeposit !== null ? 0.45 : 0) - this.near) * ease(2.2, dt)
     // Step back and look up at the heart.
     const h = run.heart, hd = h ? Math.hypot(h.x - x, h.z - z) : 99
-    this.awe += ((h && hd < 26 ? 1 - smooth(14, 26, hd) : 0) - this.awe) * ease(1.4, dt)
+    const calm = h?.stage === 'sealed' || h?.stage === 'waiting' // after that, look where you are going
+    this.awe += ((calm && hd < 26 ? 1 - smooth(14, 26, hd) : 0) - this.awe) * ease(1.4, dt)
     const near = this.near * (1 - this.awe)
     const free = 8 - near * 3.4 - lost * 1.6 + this.awe * 2.5, tall = 4.7 - near * 1.6 - lost * 0.8 + this.awe * 0.3
 
@@ -90,10 +92,11 @@ export class CameraRig {
         const need = Math.max(gy + tall, groundHeight(cx, cz, seed) + 1.3, 2 * groundHeight((cx + x) / 2, (cz + z) / 2, seed) - gy + 0.7)
         const steep = Math.max(0, Math.atan2(need - gy - 1.2, back) - 0.5)
         const cost = steep * steep * 9 + o * o * 0.22 + k * 0.09 + Math.abs(o - this.swing) * 0.07 + (reach < free - 0.5 ? 0.04 * (free - reach) : 0)
+          + (hd < 24 ? 0.12 * Math.max(0, HEART_CLEAR - Math.hypot(cx - h!.x, cz - h!.z)) ** 2 : 0)
         if (cost < bestCost) { bestCost = cost; best = o; bestBack = back }
       }
     }
-    this.swing += (best - this.swing) * ease(1.7, dt)
+    this.swing += (best - this.swing) * ease(hd < 18 ? 4 : 1.7, dt)
     const yaw = this.yaw + this.swing, fx = Math.sin(yaw), fz = -Math.cos(yaw)
     // Pull in fast when something gets in the way, drift back out slowly.
     const room = Math.min(roomBehind(x, z, fx, fz, free), bestBack)
@@ -102,6 +105,10 @@ export class CameraRig {
     // While working, slide in and to the drill side so the tool and the find are both in frame.
     const side = (1.3 + near * 3 + lost * 2) * (1 - Math.min(1, Math.abs(this.swing) * 0.7))
     pos.set(x - fx * back - fz * side, this.y + tall + squeeze * 0.12, z - fz * back + fx * side)
+    if (h && hd < 24) {
+      const ox = pos.x - h.x, oz = pos.z - h.z, d = Math.hypot(ox, oz) || 1, out = Math.max(1, (HEART_CLEAR - 1) / d)
+      pos.x = h.x + ox * out; pos.z = h.z + oz * out
+    }
     // keep the line of sight over any rise between camera and rover
     const mid = groundHeight((pos.x + x) / 2, (pos.z + z) / 2, seed) + 0.9, line = (pos.y + this.y + 1.2) / 2
     if (line < mid) pos.y += (mid - line) * 2

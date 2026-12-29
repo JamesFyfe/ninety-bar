@@ -10,6 +10,7 @@ import { Weather } from './fields'
 import { disposeTree, ease } from './geo'
 import { Ground } from './ground'
 import { Haze } from './haze'
+import { grownClear } from './grown'
 import { Heart } from './heart'
 import type { Kit } from './kit'
 import { Lander } from './lander'
@@ -151,6 +152,8 @@ export class Stage {
     if (this.mode === 'surface') this.focus.copy(this.rover.root.position).setY(0)
     else this.focus.copy(this.lander.root.position)
     this.rig.update(this)
+    if (this.mode === 'surface') grownClear.value.copy(this.focus).setY(this.rover.height + 1.2).applyMatrix4(this.camera.matrixWorldInverse)
+    else grownClear.value.set(0, 0, 0)
     this.haze.update(this)
     this.vents.update(this)
     this.bolts.update(this)

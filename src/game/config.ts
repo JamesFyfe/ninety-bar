@@ -14,7 +14,7 @@ export const UPGRADE_EFFECTS = {
   /** hull points */
   hullMax: [100, 110, 130, 160] as Levels,
   /** multiplies all pressure damage */
-  hullDrain: [1, 0.92, 0.65, 0.2] as Levels,
+  hullDrain: [1, 0.88, 0.55, 0.25] as Levels,
   /** multiplies the time between breakdowns */
   hullBreakInterval: [1, 1.15, 1.35, 1.6] as Levels,
   /** multiplies top speed */
@@ -41,14 +41,14 @@ export const ECONOMY = {
   glintValue: 3,
   /** cost of levels 1, 2, 3 */
   upgradeCosts: {
-    insulation: [150, 470, 1150],
-    coolant: [85, 350, 900],
-    hull: [170, 530, 1300],
-    motor: [130, 400, 1000],
-    drill: [85, 350, 900],
-    cargo: [150, 470, 1150],
-    antenna: [95, 310, 800],
-    suspension: [110, 370, 950],
+    insulation: [130, 540, 1325],
+    coolant: [70, 400, 1035],
+    hull: [145, 610, 1495],
+    motor: [110, 460, 1150],
+    drill: [70, 400, 1035],
+    cargo: [130, 540, 1325],
+    antenna: [80, 355, 920],
+    suspension: [95, 425, 1095],
   } as Record<UpgradeId, [number, number, number]>,
 }
 
@@ -213,7 +213,7 @@ export const REGION_RULES: Record<RegionId, RegionRules> = {
     ],
   },
   rift: {
-    heat: 1.8, pressure: 3,
+    heat: 1.8, pressure: 3.2,
     gust: { interval: [10, 19], minStrength: 0.45, push: 3.6 },
     vents: { count: 14, quiet: [4, 10] },
     lightning: null, quakeChance: 0.8, glintChance: 0.6,
@@ -278,7 +278,7 @@ export const HEART = {
   range: 6.5, // ACTION and the choice work this close
   open: 6, // seconds of ACTION
   /** after the choice */
-  surge: { heat: 3, pressure: 3.3 }, // the canyon tears open: multiplies both
+  surge: { heat: 3, pressure: 3.5 }, // the canyon tears open: multiplies both
   ventQuiet: [1.5, 5] as Range,
   quakeEvery: [6, 10] as Range,
 }

@@ -1,21 +1,31 @@
 // The family that was grown, not built: signal, keystones and the heart share this dark shell.
 // Growth is an attribute running from the oldest part (0) to the lip (1); rings and light follow it.
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, MeshStandardMaterial, type IUniform } from 'three'
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, MeshStandardMaterial, Vector3, type IUniform } from 'three'
 
 export interface GrownUniforms { [k: string]: IUniform; uGlow: { value: number }; uTime: { value: number }; uTint: { value: Color } }
 export const grownUniforms = (): GrownUniforms => ({ uGlow: { value: 1 }, uTime: { value: 0 }, uTint: { value: new Color(0.35, 0.72, 1.25) } })
+
+/** The rover in view space, so grown things between it and the camera can thin out. Zero: nothing to keep clear. */
+export const grownClear = { value: new Vector3() }
 
 export function grownMaterial(u: GrownUniforms, rings: number) {
   const m = new MeshStandardMaterial({ color: '#0b1016', roughness: 0.24, metalness: 0.35, envMapIntensity: 1.05, side: DoubleSide })
   const uRings = { value: rings }
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, { uRings })
+    Object.assign(sh.uniforms, u, { uRings, uClear: grownClear })
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aGrow; varying float vGrow; varying vec3 vObj;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrow = aGrow; vObj = position;')
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uGlow, uTime, uRings; uniform vec3 uTint; varying float vGrow; varying vec3 vObj;')
+      .replace('#include <common>', '#include <common>\nuniform float uGlow, uTime, uRings; uniform vec3 uTint, uClear; varying float vGrow; varying vec3 vObj;')
       .replace('#include <color_fragment>', `
+        float reach = dot(uClear, uClear);
+        if (reach > .01) { // a soft hole along the line from the camera to the rover
+          float along = dot(-vViewPosition, uClear) / reach, off = length(-vViewPosition - uClear * along);
+          float hide = (1. - smoothstep(1.3, 2.9, off)) * (1. - smoothstep(.86, .97, along));
+          hide = max(hide, 1. - smoothstep(2., 4., length(vViewPosition)));
+          if (hide > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) + .02) discard;
+        }
         float ringAt = (uRings > 25. ? vGrow : pow(clamp(vGrow, 0., 1.), .8)) * uRings, ring = fract(ringAt), id = floor(ringAt);
         float px = fwidth(ringAt), own = fract(sin(id * 47.3 + 2.) * 917.3), thin = smoothstep(.045 + px, .01, min(ring, 1. - ring)) * smoothstep(1.2, .3, px);
         float broken = .5 + .5 * sin(vObj.x * 1.7 + id * 2.3) * sin(vObj.z * 1.3 + vObj.y * .4 + id * 1.1); // the light has gaps, as if some of it had died
