@@ -1,25 +1,21 @@
-import { useFrame } from '@react-three/fiber'
-import { useRef } from 'react'
-import type { Mesh } from 'three'
-import { groundHeight } from '../game/terrain'
-import { live } from '../runtime'
+import { useFrame, useThree } from '@react-three/fiber'
+import { useEffect, useRef } from 'react'
+import type { PerspectiveCamera } from 'three'
+import { Post } from './Post'
+import { Stage } from './stage'
 
-// STUB: replaced by the 3D world work. Everything inside the canvas starts here.
+/** Everything inside the canvas. Remounted for each run; the Stage reads `live.run` every frame. */
 export function World() {
-  const rover = useRef<Mesh>(null)
-  useFrame(({ camera }) => {
-    const { rover: r, seed } = live.run
-    const y = groundHeight(r.x, r.z, seed)
-    rover.current?.position.set(r.x, y + 0.6, r.z)
-    camera.position.set(r.x - Math.sin(r.heading) * 9, y + 5, r.z + Math.cos(r.heading) * 9)
-    camera.lookAt(r.x, y + 1, r.z)
-  })
-  return (
-    <>
-      <color attach="background" args={['#c0651f']} />
-      <ambientLight intensity={2} />
-      <mesh ref={rover}><boxGeometry args={[1.6, 1, 2.2]} /><meshStandardMaterial color="#ddd" /></mesh>
-      <gridHelper args={[260, 60]} />
-    </>
-  )
+  const gl = useThree((s) => s.gl)
+  const scene = useThree((s) => s.scene)
+  const camera = useThree((s) => s.camera)
+  const stage = useRef<Stage | null>(null)
+  useEffect(() => {
+    const s = new Stage(gl, scene, camera as PerspectiveCamera)
+    stage.current = s
+    return () => { stage.current = null; s.dispose() }
+  }, [gl, scene, camera])
+  // After the sim step (-1), before the composer renders (1).
+  useFrame((_, delta) => stage.current?.update(delta), -0.5)
+  return <Post />
 }
