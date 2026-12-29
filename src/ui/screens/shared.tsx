@@ -1,4 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { actOf, STORY_KIND, storyFoundIn } from '../../game/regions'
+import type { Meta, RegionId } from '../../game/types'
+import { ACT_TITLE } from '../../story'
 import { playClick, toggleMute, useMuted } from '../audio'
 import { SoundIcon } from '../icons'
 
@@ -31,6 +34,7 @@ const KEYS: [string[], string][] = [
   [['R'], 'Repair'],
   [['F'], 'Flush heat'],
   [['Q'], 'Drop a sample'],
+  [['1', '2'], 'Tools'],
   [['Esc'], 'Pause'],
   [['M'], 'Sound'],
 ]
@@ -51,11 +55,22 @@ export function Controls({ touch }: { touch: boolean }) {
   )
 }
 
-export function SignalCount({ found }: { found: number }) {
-  return (
-    <span className="signal-count" aria-label={`Signals found: ${found} of 3`}>
-      <span aria-hidden="true">{[0, 1, 2].map((i) => <i key={i} className={i < found ? 'on' : ''} />)}</span>
-      Signals {found} of 3
-    </span>
-  )
+export function Pips({ found, of = 3 }: { found: number; of?: number }) {
+  return <span className="pips" aria-hidden="true">{Array.from({ length: of }, (_, i) => <i key={i} className={i < found ? 'on' : ''} />)}</span>
+}
+
+const FIND_NAME = { signal: 'Signals', recorder: 'Recorders', keystone: 'Keystones' } as const
+
+/** How far the story has got in one region: "Recorders 1 of 3". */
+export function StoryCount({ meta, region }: { meta: Meta; region: RegionId }) {
+  const kind = STORY_KIND[region]
+  if (!kind) return <span className="story-count">{meta.ending ? 'Nothing lit down there now' : 'One light, still lit'}</span>
+  const found = storyFoundIn(meta, region)
+  return <span className="story-count"><Pips found={found} />{FIND_NAME[kind]} {found} of 3</span>
+}
+
+/** "Act 2: The Lantern" */
+export function actName(meta: Meta): string {
+  const act = actOf(meta)
+  return act === 5 ? 'Afterwards' : `Act ${act}: ${ACT_TITLE[act]}`
 }

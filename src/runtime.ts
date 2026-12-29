@@ -34,6 +34,8 @@ interface AppStore {
   tick: number
   runId: number
   startRun: () => void
+  /** Leaves the rover down there. Counts, and pays, as a lost run. */
+  abandonRun: () => void
   setScreen: (s: Screen) => void
   setSetup: (s: Partial<RunSetup>) => void
   /** Changes progress and saves it. Return the same object for "no change". */
@@ -61,6 +63,13 @@ export const useApp = create<AppStore>((set, get) => ({
     ended = 0
     // A job is taken once; the place is remembered.
     set((s) => ({ screen: 'playing', result: null, runId: s.runId + 1, setup: { region, job: null } }))
+  },
+  abandonRun: () => {
+    const { phase } = live.run
+    if (phase !== 'escaped' && phase !== 'lost') Object.assign(live.run, { phase: 'lost', phaseTime: 0, lossCause: 'crushed' })
+    const { meta } = finishRun(get().meta, live.run)
+    saveMeta(meta)
+    set({ meta, result: null, screen: 'station' })
   },
   setScreen: (screen) => set({ screen }),
   setSetup: (setup) => set((s) => ({ setup: { ...s.setup, ...setup } })),

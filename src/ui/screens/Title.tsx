@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react'
 import { useApp } from '../../runtime'
 import { useFrameLoop, useReducedMotion } from '../hooks'
-import { openWorkshop } from '../input'
-import { Button, Controls, MuteButton, SignalCount } from './shared'
+import { REGIONS, actOf } from '../../game/regions'
+import { useMenuKeys } from './nav'
+import { actName, Button, Controls, MuteButton, StoryCount } from './shared'
 
 // Mounted turned, so the part of the scale that matters is the part you can see.
 const START = -270
@@ -45,30 +46,40 @@ function BigGauge() {
 }
 
 export function Title({ touch }: { touch: boolean }) {
-  const { startRun, meta, resetProgress } = useApp()
+  const { setScreen, meta, resetProgress } = useApp()
   const [confirming, setConfirming] = useState(false)
-  const played = meta.runs > 0
+  const played = meta.runs > 0 || meta.credits > 0
+  const region = REGIONS[Math.min(actOf(meta), 4) - 1]
+  useMenuKeys((code) => {
+    if (code !== 'Escape' || !confirming) return false
+    setConfirming(false)
+    return true
+  })
   return (
     <main className="screen title">
       <BigGauge />
       <div className="title-body">
         <h1>Ninety Bar</h1>
-        <p className="premise">Venus is crushing your rover. Grab what you can, fix what breaks, get back to the lander.</p>
+        <p className="premise">Venus is crushing your rover, and something under the rocks is ticking.</p>
+        {played && (
+          <div className="progress">
+            <strong>{actName(meta)}</strong>
+            {meta.ending ? <span>Perch is still flying</span> : <StoryCount meta={meta} region={region} />}
+          </div>
+        )}
         <div className="menu">
-          <Button primary onClick={startRun}>Start descent</Button>
-          <Button onClick={openWorkshop}>Workshop <span className="btn-note">{meta.credits} cr</span></Button>
+          <Button primary onClick={() => setScreen('station')}>{played ? 'Continue' : 'Start'}</Button>
           <MuteButton />
         </div>
         <Controls touch={touch} />
-        {(played || meta.credits > 0 || meta.signalsFound > 0) && (
+        {played && (
           <div className="record">
-            <SignalCount found={meta.signalsFound} />
             <span>{meta.escapes} of {meta.runs} runs home</span>
+            <span>{meta.curios.length} of 16 curios</span>
             <span>Best haul {meta.bestHaul} cr</span>
             {confirming ? (
-              <span className="confirm" role="alertdialog" aria-label="Erase progress?"
-                onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setConfirming(false) } }}>
-                Erase credits, upgrades and signals?
+              <span className="confirm" role="alertdialog" aria-label="Erase progress?">
+                Erase everything and start the story again?
                 <Button quiet onClick={() => { resetProgress(); setConfirming(false) }}>Erase</Button>
                 <Button quiet onClick={() => setConfirming(false)}>Keep</Button>
               </span>
