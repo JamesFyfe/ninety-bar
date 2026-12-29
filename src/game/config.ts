@@ -1,7 +1,7 @@
 // Every tuning number in the game lives here.
 // Units: metres, seconds, radians. Heat is 0..100. Hull and coolant are points.
 // `Levels` arrays are indexed by upgrade level 0..3.
-import type { PartId, SampleKind, UpgradeId } from './types'
+import type { JobKind, PartId, RegionId, SampleKind, ToolId, UpgradeId } from './types'
 
 type Levels = readonly [number, number, number, number]
 
@@ -27,25 +27,28 @@ export const UPGRADE_EFFECTS = {
   cargoMax: [3, 4, 5, 6] as Levels,
   /** metres at which the strip shows ordinary deposits */
   scanRange: [45, 60, 80, 110] as Levels,
-  /** multiplies slope and gust trouble */
+  /** multiplies the pull and drag of slopes, and the push of gusts */
   suspension: [1, 0.8, 0.6, 0.4] as Levels,
 }
 
 export const ECONOMY = {
   sampleValue: { basalt: 40, glass: 90, frost: 180, sulfide: 110, zircon: 220, ripple: 320, signal: 300, recorder: 350, keystone: 400 } as Record<SampleKind, number>,
-  /** share of (non-signal) sample value paid when the rover is lost */
+  /** share of ordinary sample value paid when the rover is lost */
   lostPayout: 0.25,
-  signalsToWin: 3,
+  /** finds that complete a region */
+  storyFinds: 3,
+  /** a glint pays this many times the price of glass */
+  glintValue: 3,
   /** cost of levels 1, 2, 3 */
   upgradeCosts: {
-    insulation: [120, 300, 600],
-    coolant: [70, 220, 480],
-    hull: [140, 340, 680],
-    motor: [100, 260, 520],
-    drill: [70, 220, 480],
-    cargo: [120, 300, 600],
-    antenna: [90, 240, 500],
-    suspension: [100, 260, 520],
+    insulation: [150, 470, 1150],
+    coolant: [85, 350, 900],
+    hull: [170, 530, 1300],
+    motor: [130, 400, 1000],
+    drill: [85, 350, 900],
+    cargo: [150, 470, 1150],
+    antenna: [95, 310, 800],
+    suspension: [110, 370, 950],
   } as Record<UpgradeId, [number, number, number]>,
 }
 
@@ -92,10 +95,8 @@ export const DRIVE = {
 }
 
 export const GUST = {
-  first: [9, 14], interval: [10, 19],
+  first: [9, 14], // interval, least strength and push are set per region
   warning: 1.5, duration: 2,
-  minStrength: 0.45,
-  push: 3.6, // m/s of drift at strength 1
   response: 3,
   parked: 0.4, anchored: 0.15, // push multipliers: standing still; drilling or repairing
 }
@@ -109,37 +110,47 @@ export const HEAT = {
   vent: 15,
   flushCost: 25, flushDrop: 30,
   critical: 80, criticalReset: 68,
-  cookedDrain: 3.5, // hull per second at 100 heat
+  cookedDrain: 3, // hull per second at 100 heat
 }
 
 export const HULL = {
   drain: 0.45, // per second at touchdown
-  drainGrowth: 0.0135, // added to the drain every second
-  sealMultiplier: 1.4,
+  drainGrowth: 0.0142, // added to the drain every second
+  sealMultiplier: 1.35,
   critical: 0.3, // share of max hull
 }
 
 export const BREAKS = {
   graceTime: 12, // nothing breaks this early
   minGap: 8, // nor this soon after the last break
-  interval: [13, 23], // seconds between breaks when cool
+  interval: [12, 21], // seconds between breaks when cool
   hotFrom: 50, hotRate: 1, // wear runs up to (1 + hotRate) times faster between `hotFrom` and 100 heat
-  weights: { seal: 1, cooler: 1, motor: 1, drill: 1, antenna: 0 } as Record<PartId, number>,
+  weights: { seal: 1, cooler: 1, motor: 1, drill: 1, antenna: 0.7 } as Record<PartId, number>,
 }
 
 export const REPAIR = {
   order: ['seal', 'cooler', 'motor', 'drill', 'antenna'] as PartId[], // most urgent first
   maxSpeed: 1.5, // must be slower than this to start
-  hits: 3,
-  sweep: 0.95, // needle travels the full bar this many times a second
-  zoneWidth: 0.24,
   missDamage: 3,
+  /** Motor: strike as the needle crosses the zone. Sweeps are full bars per second, one per hit. */
+  timing: { sweeps: [0.6, 0.72, 0.85], zoneWidth: 0.22 },
+  /** Seal: hold to build pressure (bars per second, one per bolt), let go inside the band. Past 1 it slips. */
+  clamp: { rates: [0.65, 0.8, 0.95], bandWidth: 0.24, lo: [0.5, 0.68], fall: 4, ignoreBelow: 0.08 },
+  /** Cooler: bubble and band both live on 0..1, 0 = left. Seconds inside to finish; share lost per second outside. */
+  bleed: {
+    time: 2.9, loss: 0.3, halfWidth: 0.12, steer: 0.85, response: 6,
+    wander: 0.42, bandRange: [0.24, 0.76], bandSpeed: 0.17,
+  },
+  /** Drill: a wrong key also costs time. When time runs out a new row is shown. */
+  teeth: { length: 5, time: 6, wrongTime: 0.8 },
+  /** Antenna: dial and target on 0..1. `reach` is the distance at which the match falls to 0. */
+  tune: { time: 2.1, loss: 0.5, reach: 0.4, lockAt: 0.85, steer: 0.5, response: 6, minOffset: 0.35 },
 }
 
 export const DRILL = {
   range: 3.2,
   maxSpeed: 1.2,
-  time: { basalt: 4, glass: 7, frost: 11, sulfide: 8, zircon: 13, ripple: 16, signal: 36, recorder: 30, keystone: 36 } as Record<SampleKind, number>,
+  time: { basalt: 4, glass: 7, frost: 11, sulfide: 8, zircon: 13, ripple: 16, signal: 36, recorder: 30, keystone: 42 } as Record<SampleKind, number>,
 }
 
 export const LAUNCH = {
@@ -148,20 +159,149 @@ export const LAUNCH = {
   duration: 5, climbSpeed: 34, climbResponse: 0.45,
 }
 
-export const SITES = {
-  count: { basalt: 6, glass: 5, frost: 4, signal: 1 } as Partial<Record<SampleKind, number>> & { basalt: number; glass: number; frost: number },
-  range: { basalt: [13, 45], glass: [35, 80], frost: [70, 115], signal: [95, 119] } as unknown as Record<SampleKind, [number, number]>,
-  spacing: 9, // between deposits
-  frostCandidates: 14, // frost takes the highest of this many spots
+type Range = readonly [number, number]
+export interface RegionRules {
+  /** multiplies ambient heating */
+  heat: number
+  /** multiplies pressure damage */
+  pressure: number
+  /** push: m/s of drift at strength 1 */
+  gust: { interval: Range; minStrength: number; push: number }
+  vents: { count: number; quiet: Range }
+  /** seconds between lightning warnings, or null for none */
+  lightning: Range | null
+  /** chance that a run has one */
+  quakeChance: number
+  glintChance: number
+  /** ordinary finds: how many, and how far from the lander (the Rift measures along the canyon) */
+  finds: { kind: SampleKind; count: number; range: Range }[]
 }
 
+/** The four regions, each about one upgrade level harder than the one before. */
+export const REGION_RULES: Record<RegionId, RegionRules> = {
+  plains: {
+    heat: 1, pressure: 1,
+    gust: { interval: [10, 19], minStrength: 0.45, push: 3.6 },
+    vents: { count: 9, quiet: [5, 13] },
+    lightning: null, quakeChance: 0.35, glintChance: 0.45,
+    finds: [
+      { kind: 'frost', count: 4, range: [70, 115] },
+      { kind: 'glass', count: 5, range: [35, 80] },
+      { kind: 'basalt', count: 6, range: [13, 45] },
+    ],
+  },
+  dunes: {
+    heat: 1.25, pressure: 1.5,
+    gust: { interval: [5, 11], minStrength: 0.7, push: 5 },
+    vents: { count: 7, quiet: [5, 13] },
+    lightning: null, quakeChance: 0.35, glintChance: 0.5,
+    finds: [
+      { kind: 'sulfide', count: 7, range: [40, 105] },
+      { kind: 'glass', count: 5, range: [25, 80] },
+      { kind: 'basalt', count: 4, range: [13, 45] },
+    ],
+  },
+  highlands: {
+    heat: 0.95, pressure: 1.15,
+    gust: { interval: [10, 19], minStrength: 0.45, push: 3.6 },
+    vents: { count: 5, quiet: [6, 14] },
+    lightning: [5, 10], quakeChance: 0.5, glintChance: 0.5,
+    finds: [
+      { kind: 'zircon', count: 5, range: [55, 112] },
+      { kind: 'frost', count: 6, range: [30, 95] },
+      { kind: 'sulfide', count: 5, range: [15, 60] },
+    ],
+  },
+  rift: {
+    heat: 1.8, pressure: 3,
+    gust: { interval: [10, 19], minStrength: 0.45, push: 3.6 },
+    vents: { count: 14, quiet: [4, 10] },
+    lightning: null, quakeChance: 0.8, glintChance: 0.6,
+    finds: [
+      { kind: 'ripple', count: 5, range: [60, 112] },
+      { kind: 'zircon', count: 5, range: [35, 100] },
+      { kind: 'glass', count: 5, range: [15, 60] },
+    ],
+  },
+}
+
+export const SITES = {
+  spacing: 9, // between deposits, curio and heart
+  storyRange: [95, 119] as Range,
+  curioRange: [30, 100] as Range,
+  frostCandidates: 14, // frost takes the highest of this many spots
+  maxSlope: 0.5, // steepness a find or vent may sit on
+  riftFloor: 13, // how far off the canyon's centre line things may lie
+}
+
+/** What the rover is trusted to drive, for placing things. Rise per metre over one grid cell. */
+export const REACH = { cell: 3, climb: 0.75, descend: 1.4 }
+
 export const VENTS = {
-  count: 9,
   radius: [3.5, 6],
-  range: [20, 112],
+  range: [20, 112] as Range,
   landerGap: 10, // clear ground between a vent's edge and the lander
-  depositGap: 1.2, // clear ground between a vent's edge and any deposit
+  depositGap: 1.2, // clear ground between a vent's edge and any find
+  heartGap: 7,
   nearDepositChance: 0.6, // share of vents placed right beside a deposit
   spacing: 3, // between vent edges
-  quiet: [5, 13], warning: 2, erupting: 3,
+  warning: 2, erupting: 3,
+}
+
+export const GLINT = {
+  time: [20, 60], // surface seconds at which it may appear
+  range: [25, 60], // from the rover
+  life: 25,
+}
+
+export const QUAKE = {
+  time: [30, 90],
+  rumble: 1, shake: 3, // `quake` starts at the sum
+  vents: 4, // this many of the nearest quiet vents start their warning
+  jolt: 3.4, // m/s of sideways shove while driving
+  grip: 0.7, // share of thrust left while it shakes
+}
+
+export const LIGHTNING = {
+  first: [10, 16],
+  warning: 1.6, strike: 0.4,
+  radius: 3.8,
+  lead: 0.8, // aims this many seconds ahead of the rover
+  offset: [2.5, 7], // and misses that point by this much
+  heat: 18, hull: 12, breakChance: 0.35,
+  landerGap: 5,
+}
+
+export const HEART = {
+  along: [100, 114] as Range, // metres down the rift
+  radius: 3.4, // solid
+  range: 6.5, // ACTION and the choice work this close
+  open: 6, // seconds of ACTION
+  /** after the choice */
+  surge: { heat: 3, pressure: 3.3 }, // the canyon tears open: multiplies both
+  ventQuiet: [1.5, 5] as Range,
+  quakeEvery: [6, 10] as Range,
+}
+
+export const CURIO_RANGE = 3.6
+
+export const TOOL_RULES: Record<ToolId, { uses: number | null; cooldown: number }> = {
+  foam: { uses: 1, cooldown: 0 },
+  jets: { uses: null, cooldown: 14 },
+  flare: { uses: 1, cooldown: 0 },
+  anchor: { uses: null, cooldown: 20 },
+  kite: { uses: 1, cooldown: 0 },
+}
+export const TOOL_EFFECTS = {
+  foamHull: 25,
+  jetsTime: 1.2, jetsSpeed: 17, jetsAccel: 40,
+  anchorTime: 8, anchorLightning: 0.5,
+  flareRange: 260, // the whole map
+}
+export const TOOL_COSTS: Record<ToolId, number> = { foam: 200, jets: 260, flare: 320, anchor: 300, kite: 500 }
+
+export const JOBS = {
+  /** what an ordinary run in each region brings home; rewards are a share of it */
+  runValue: { plains: 240, dunes: 340, highlands: 500, rift: 750 } as Record<RegionId, number>,
+  share: { bring: 0.35, fast: 0.35, cool: 0.45, steady: 0.55, scout: 0.4 } as Record<JobKind, number>,
 }

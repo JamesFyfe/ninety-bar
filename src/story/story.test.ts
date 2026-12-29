@@ -34,7 +34,7 @@ describe('the writing', () => {
 })
 
 const RESULT: RunResult = {
-  region: 'plains', escaped: true, cause: null, samples: [], banked: [], credits: 0, job: null,
+  region: 'plains', escaped: true, cause: null, samples: [], banked: [], credits: 0, glintBonus: 0, job: null,
   storyFound: null, newCurio: null, ending: null, surfaceTime: 90,
 }
 

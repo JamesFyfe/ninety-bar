@@ -227,6 +227,8 @@ export interface RunResult {
   banked: SampleKind[]
   /** everything earned, job reward included */
   credits: number
+  /** the part of `credits` that is the extra price of a glint sold hot */
+  glintBonus: number
   job: JobState | null
   /** the story find brought home this run, if any */
   storyFound: StoryKind | null

@@ -56,7 +56,7 @@ export function Results() {
 
   const { samples, banked, job, escaped } = result
   const paid = escaped && job?.status === 'done' ? job.job.reward : 0
-  const gap = result.credits - worth(samples) - worth(banked) - paid
+  const gap = result.credits - result.glintBonus - worth(samples) - worth(banked) - paid
   const loss = escaped ? null : LOSS[result.cause ?? 'crushed']
   const curio = CURIOS.find((c) => c.id === result.newCurio)
   const tip = chapter ? null : advice(result, meta)
@@ -83,7 +83,8 @@ export function Results() {
               <tr className="group"><th colSpan={2}>{loss ? 'Left in the rack' : 'In the rack'}</th></tr>
               <Rows kinds={samples} />
               {!samples.length && <tr><th scope="row">Nothing</th><td>0</td></tr>}
-              {gap !== 0 && <tr className="gap"><th scope="row">{gap > 0 ? 'Fresh glass, sold hot' : 'Lost with the rover. Telemetry pays a quarter'}</th><td>{gap < 0 ? `−${-gap}` : `+${gap}`}</td></tr>}
+              {result.glintBonus > 0 && <tr className="gap"><th scope="row">Fresh glass, sold hot</th><td>+{result.glintBonus}</td></tr>}
+              {gap < 0 && <tr className="gap"><th scope="row">Lost with the rover. Telemetry pays a quarter</th><td>−{-gap}</td></tr>}
             </tbody>
             {job && (
               <tbody>
