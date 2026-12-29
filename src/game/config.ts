@@ -35,10 +35,10 @@ export const ECONOMY = {
   /** cost of levels 1, 2, 3 */
   upgradeCosts: {
     insulation: [120, 300, 600],
-    coolant: [80, 220, 480],
+    coolant: [70, 220, 480],
     hull: [140, 340, 680],
     motor: [100, 260, 520],
-    drill: [80, 220, 480],
+    drill: [70, 220, 480],
     cargo: [120, 300, 600],
   } as Record<UpgradeId, [number, number, number]>,
 }
@@ -80,7 +80,7 @@ export const DRIVE = {
   brokenMotorSpeed: 0.5, brokenMotorAccel: 0.6,
   cargoSlow: 0.03, // top speed lost per sample
   roverRadius: 1.2, landerRadius: 2.5,
-  spawnZ: -5.5,
+  spawnZ: -9, // clear of the lander, so the camera has room behind the rover
   /** soft edge: starts this far inside WORLD_RADIUS, hard stop this far outside it */
   edgeInside: 6, edgeOutside: 5, edgePush: 7,
 }
@@ -133,7 +133,7 @@ export const REPAIR = {
 export const DRILL = {
   range: 3.2,
   maxSpeed: 1.2,
-  time: { basalt: 4, glass: 7, frost: 11, signal: 30 } as Record<SampleKind, number>,
+  time: { basalt: 4, glass: 7, frost: 11, signal: 36 } as Record<SampleKind, number>,
 }
 
 export const LAUNCH = {

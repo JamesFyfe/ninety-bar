@@ -24,7 +24,7 @@
 
 /* Title */
 .title { background: linear-gradient(90deg, rgb(23 16 11 / .95) 0, rgb(23 16 11 / .86) 32%, rgb(23 16 11 / 0) 66%); overflow: hidden auto; }
-.big-gauge { position: absolute; width: min(118vh, 82vw); right: max(-34vh, -24vw); top: 50%; transform: translateY(-50%); }
+.big-gauge { position: absolute; width: min(118vh, 82vw); right: max(-62vh, -42vw); top: 50%; transform: translateY(-50%); }
 .g-face { fill: rgb(23 16 11 / .9); }
 .g-ring { fill: none; stroke: #6d5641; stroke-width: 7; }
 .g-tick { stroke: var(--ink-dim); stroke-width: 3; }

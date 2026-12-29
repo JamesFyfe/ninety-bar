@@ -38,7 +38,7 @@ function BigGauge() {
         return <text key={i} x={x} y={y + 20} textAnchor="middle" className="g-num">{i * 10}</text>
       })}
       <text x="330" y="690" textAnchor="middle" className="g-unit">bar</text>
-      <g ref={needle}><path d="M484 590 496 96h8l12 494Z" className="g-needle" /></g>
+      <g ref={needle}><path d="M484 590 496 222h8l12 368Z" className="g-needle" /></g>
       <circle cx="500" cy="500" r="42" className="g-hub" />
     </svg>
   )

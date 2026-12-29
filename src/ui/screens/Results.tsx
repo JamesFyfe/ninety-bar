@@ -25,7 +25,7 @@ function affordable(meta: Meta): UpgradeId | undefined {
 
 function advice(result: RunResult, meta: Meta): string {
   const buy = affordable(meta)
-  if (buy) return `You can afford ${UPGRADES[buy].name.toLowerCase()} in the workshop.`
+  if (buy) return `Next upgrade within reach: ${UPGRADES[buy].name.toLowerCase()}.`
   if (result.cause === 'cooked') return 'Next time, flush before the heat dial turns red.'
   if (result.cause === 'crushed') return 'Next time, fix a broken seal first and turn back with half a hull.'
   if (result.escaped && result.samples.length === 0) return 'An empty rack pays nothing. Basalt lies close to the lander.'

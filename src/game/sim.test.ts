@@ -38,6 +38,8 @@ function calm(seed = 5) {
   return s
 }
 const goTo = (s: GameState, d: Deposit) => { s.rover.x = d.x; s.rover.z = d.z; s.rover.speed = 0; tap(s, {}) }
+/** Parks the rover beside the lander, inside launch range. */
+const goHome = (s: GameState) => { s.rover.x = 0; s.rover.z = -5.5; s.rover.speed = 0 }
 const find = (s: GameState, kind: SampleKind) => s.deposits.find((d) => d.kind === kind && !d.taken)!
 
 describe('descent', () => {
@@ -138,6 +140,7 @@ describe('ACTION', () => {
   it('must be released after landing before it counts', () => {
     const s = createRun(5, newMeta())
     while (s.phase === 'descent') tap(s, { action: true })
+    goHome(s)
     run(s, 3, { action: true })
     expect(s.launchCharge).toBe(0)
     tap(s, {})
@@ -183,6 +186,7 @@ describe('ACTION', () => {
   })
   it('is blocked by repair, and needs a release after it', () => {
     const s = calm()
+    goHome(s)
     s.parts.motor.broken = true
     tap(s, { repairToggle: true })
     run(s, 1, { action: true })
@@ -286,6 +290,8 @@ describe('heat and hull', () => {
   })
   it('cannot die during ascent, which lasts about 5 s and rises', () => {
     const s = calm()
+    goHome(s)
+    tap(s, {})
     run(s, LAUNCH.hold + 0.1, { action: true })
     expect(s.phase).toBe('ascent')
     s.hull = 0.01
