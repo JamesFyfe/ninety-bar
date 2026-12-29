@@ -4,14 +4,19 @@ import type { GameState } from '../game/types'
 import { SAMPLE_INFO } from '../game/meta'
 import { Danger } from './Danger'
 import { DescentHud } from './DescentHud'
+import { EscapeBanner, Question } from './Heart'
+import { JobLine } from './JobLine'
 import { Dial, type Mood } from './Dial'
 import { HeadingStrip } from './HeadingStrip'
 import { clockText, useRun } from './hooks'
 import { PartIcon, PauseIcon, SampleIcon } from './icons'
 import { pause } from './input'
-import { FLUSH_COST, PART_NAME, PART_ORDER } from './labels'
+import { CAST } from '../story'
+import { FLUSH_COST, isChoosing, isEscaping, PART_NAME, PART_ORDER } from './labels'
 import { Prompt } from './Prompt'
-import { RepairOverlay } from './RepairOverlay'
+import { useRadioLine } from './radio'
+import { RepairStage } from './RepairOverlay'
+import { ToolSlots } from './Tools'
 import { Touch } from './Touch'
 
 const heatMood = (heat: number): Mood => (heat >= 92 ? 'dying' : heat >= 70 ? 'warn' : 'ok')
@@ -20,15 +25,19 @@ const hullMood = (f: number): Mood => (f <= 0.25 ? 'dying' : f <= 0.5 ? 'warn' :
 export function Hud({ touch }: { touch: boolean }) {
   const run = useRun()
   const runId = useApp((s) => s.runId)
+  const choosing = isChoosing(run)
+  const state = `${run.repair ? 'repairing' : ''} ${choosing ? 'choosing' : ''} ${isEscaping(run) ? 'escaping' : ''} ${run.quake > 0 ? 'quaking' : ''}`
   return (
-    <div className={`hud ${touch ? 'touch' : ''} phase-${run.phase}`}>
+    <div className={`hud ${touch ? 'touch' : ''} phase-${run.phase} ${state}`}>
       <Danger key={runId} run={run} />
       {run.phase === 'descent' && <DescentHud run={run} />}
-      {run.phase === 'surface' && <Surface run={run} />}
+      {run.phase === 'surface' && <Surface run={run} touch={touch} />}
       {run.phase === 'ascent' && <p className="ending plate">Lifting off</p>}
       {run.phase === 'escaped' && <p className="ending plate">Clear of the clouds</p>}
       {run.phase === 'lost' && <p className="ending plate lost">{run.lossCause === 'cooked' ? 'Cooked' : 'Crushed'}</p>}
-      {run.phase === 'surface' && run.repair?.kind === 'timing' && <RepairOverlay repair={run.repair} touch={touch} />}
+      <RepairStage key={`r${runId}`} run={run} touch={touch} />
+      {choosing && <Question touch={touch} />}
+      <Radio />
       <Prompt key={`p${runId}`} run={run} touch={touch} />
       {touch && <Touch run={run} />}
       {touch && run.phase !== 'lost' && run.phase !== 'escaped' && <button className="pause-button plate" onClick={pause} aria-label="Pause"><PauseIcon /></button>}
@@ -36,7 +45,17 @@ export function Hud({ touch }: { touch: boolean }) {
   )
 }
 
-function Surface({ run }: { run: GameState }) {
+function Radio() {
+  const line = useRadioLine()
+  if (!line) return null
+  return (
+    <p className="radio plate" key={line.text} role="status">
+      <span className="radio-who">{CAST[line.who].name}</span> {line.text}
+    </p>
+  )
+}
+
+function Surface({ run, touch }: { run: GameState; touch: boolean }) {
   const hull = run.hull / run.maxHull
   return (
     <>
@@ -46,6 +65,8 @@ function Surface({ run }: { run: GameState }) {
         <span className="clock-time">{clockText(run.surfaceTime)}</span>
       </div>
       <Rack run={run} />
+      <JobLine run={run} />
+      {isEscaping(run) && <EscapeBanner run={run} />}
       <div className="cluster left">
         <Dial label="Hull" value={Math.ceil(run.hull)} mood={hullMood(hull)} read={() => live.run.hull / live.run.maxHull} dangerFrom={0} dangerTo={0.25} />
         <ul className="parts" aria-label="Parts">
@@ -62,6 +83,7 @@ function Surface({ run }: { run: GameState }) {
         </ul>
       </div>
       <div className="cluster right">
+        {!touch && <ToolSlots run={run} />}
         <Coolant value={run.coolant} max={run.maxCoolant} />
         <Dial label="Heat" value={Math.round(run.heat)} mood={heatMood(run.heat)} read={() => live.run.heat / 100} dangerFrom={0.92} dangerTo={1} />
       </div>

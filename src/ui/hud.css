@@ -21,8 +21,8 @@
 .rack.full .rack-label { color: var(--amber); font-weight: 700; }
 .slot { width: 30px; height: 34px; display: grid; place-items: center; border-radius: 3px; background: var(--groove); box-shadow: inset 0 2px 3px #000, 0 1px 0 rgb(243 232 213 / .16); }
 .slot:not(.empty) { background: var(--soot-up); }
-.slot.signal { background: var(--ink); box-shadow: none; }
-.slot.signal .kind-signal { color: var(--soot); }
+.slot:is(.signal, .recorder, .keystone) { background: var(--ink); box-shadow: none; }
+.slot:is(.signal, .recorder, .keystone) .icon > g { color: var(--soot); }
 
 /* Main instruments */
 .cluster { bottom: 16px; display: flex; align-items: flex-end; gap: 10px; }
@@ -70,21 +70,6 @@
 .prompt-progress { position: absolute; inset: 0; background: #75512a; transform-origin: 0 50%; transition: transform 90ms linear; }
 .prompt.urgent { background: var(--amber); color: var(--soot); box-shadow: inset 0 -3px 0 #a86c05, 0 3px 10px rgb(30 10 0 / .4); }
 .prompt.urgent kbd { background: var(--soot); color: var(--ink); box-shadow: 0 2px 0 #7d5206; }
-
-/* Repair */
-.repair { bottom: 96px; left: 50%; transform: translateX(-50%); width: min(520px, calc(100vw - 32px)); padding: 12px 18px 14px; }
-.repair-head { display: flex; align-items: center; gap: 10px; font-size: 23px; }
-.bolts { margin-left: auto; display: flex; gap: 8px; }
-.bolts i { width: 20px; height: 20px; border-radius: 50%; background: var(--groove); box-shadow: inset 0 0 0 2px var(--ink-dim); }
-.bolts i.set { background: linear-gradient(45deg, transparent 43%, var(--soot) 43% 57%, transparent 57%) var(--ink); box-shadow: none; }
-.gauge { position: relative; height: 62px; margin: 10px 0 9px; border-radius: 3px; background: repeating-linear-gradient(90deg, rgb(243 232 213 / .5) 0 1.5px, transparent 1.5px 5%) 0 100% / 100% 12px no-repeat, var(--groove); box-shadow: inset 0 2px 5px #000; }
-.gauge-zone { position: absolute; top: 0; bottom: 0; background: var(--amber); }
-.gauge-needle { position: absolute; top: -6px; bottom: -6px; width: 6px; margin-left: -3px; background: var(--ink); box-shadow: 0 0 0 2.5px var(--soot); border-radius: 2px; }
-.gauge.hit { animation: hit .25s; }
-.gauge.miss { animation: miss .3s; }
-@keyframes hit { from { outline: 6px solid var(--ink); } to { outline: 0 solid transparent; } }
-@keyframes miss { 20% { transform: translateX(-9px); } 45% { transform: translateX(8px); } 70% { transform: translateX(-5px); } }
-.repair-help { font-size: 17px; text-align: center; }
 
 /* Descent */
 .descent { bottom: 16px; display: flex; gap: 14px; padding: 14px 16px 17px; height: clamp(230px, 40vh, 380px); }
@@ -167,8 +152,7 @@
   .touch .descent { top: 64px; }
   .touch .pause-button { top: 72px; left: 50%; transform: translateX(-50%); }
   .touch.phase-descent .pause-button { top: 8px; }
-  .touch .prompt { bottom: 196px; max-width: calc(100vw - 32px); }
-  .touch .repair { bottom: 196px; }
+  .touch .prompt { bottom: 208px; max-width: calc(100vw - 32px); }
 }
 @media (orientation: landscape) {
   .touch .strip { top: 8px; width: min(420px, calc(100vw - 500px)); }
@@ -178,8 +162,6 @@
   .touch .rack { top: 120px; }
   .touch .pause-button { top: 8px; left: calc(50% - min(210px, 50vw - 250px) - 56px); }
   .touch .prompt { bottom: 20px; max-width: calc(100vw - 420px); }
-  .touch .repair { bottom: 18px; width: min(440px, calc(100vw - 440px)); padding: 8px 14px 10px; }
-  .touch .gauge { height: 50px; margin: 6px 0; }
 }
 
 @media (orientation: landscape) and (max-width: 780px) {
@@ -190,7 +172,7 @@
 /* Big screens: the same plates, larger. */
 @media (min-width: 1600px) and (min-height: 850px) {
   .hud:not(.touch) { --dial: 158px; }
-  .hud:not(.touch) > :is(.strip, .clock, .rack, .cluster, .descent, .prompt, .repair, .ending) { zoom: 1.3; }
+  .hud:not(.touch) > :is(.strip, .clock, .rack, .cluster, .descent, .prompt, .ending, .job, .radio, .escape, .question) { zoom: 1.3; }
   .hud:not(.touch) .descent { height: 300px; }
   .hud:not(.touch) .strip { width: 620px; }
 }
@@ -198,7 +180,6 @@
 /* Narrow or short windows with a mouse */
 @media (max-width: 1100px) {
   .hud:not(.touch) .prompt { bottom: calc(var(--dial) + 34px); max-width: calc(100vw - 32px); }
-  .hud:not(.touch) .repair { bottom: calc(var(--dial) + 34px); }
 }
 @media (max-width: 760px) {
   .hud:not(.touch) { --dial: 108px; --edge: 8px; }
@@ -211,7 +192,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dying-edge, .gauge.hit, .gauge.miss { animation: none; }
+  .dying-edge { animation: none; }
   .flash { animation: flash .6s ease-out; box-shadow: inset 0 0 0 5px rgb(255 238 208 / .7); }
   .prompt-progress { transition: none; }
 }

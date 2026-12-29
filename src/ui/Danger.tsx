@@ -85,7 +85,7 @@ export function Danger({ run }: { run: GameState }) {
     if (lastHull.current - run.hull > 1.4) setFlash((n) => n + 1)
     lastHull.current = run.hull
   })
-  useEffect(() => onGameEvent((e) => { if (e.type === 'repairMiss') setFlash((n) => n + 1) }), [])
+  useEffect(() => onGameEvent((e) => { if (e.type === 'repairMiss' || (e.type === 'bolt' && e.hit)) setFlash((n) => n + 1) }), [])
 
   const hull = run.hull / run.maxHull
   const damage = run.phase === 'lost' ? 1.2 : 1 - hull

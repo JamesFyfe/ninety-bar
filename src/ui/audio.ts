@@ -1,188 +1,116 @@
-// Everything you hear, synthesised. Nothing here runs until the first user gesture.
-//   voices -> world bus (faded on pause and end) -> master -> limiter -> out
-//   menu clicks and endings -> stage bus -----------^
-import { useSyncExternalStore } from 'react'
+// One-off sounds: what each event and each press sounds like. The lasting ones are in voices.ts and the
+// instrument itself in synth.ts. Nothing here runs until the first user gesture.
 import { live, onGameEvent, useApp } from '../runtime'
-import type { GameEvent, SampleKind } from '../game/types'
+import type { Ending, GameEvent, SampleKind, StoryKind, ToolId } from '../game/types'
 import { onFrame } from './hooks'
-import { readPref, writePref } from './prefs'
+import { groan, hiss, openSynth, rig, tone, toggleMute } from './synth'
+import { closeness, openVoices, repairKind, resetVoices, updateVoices } from './voices'
 
-const MASTER = 0.8
+export { toggleMute, useMuted } from './synth'
 
-let muted = readPref('muted') === '1'
-const muteListeners = new Set<() => void>()
-export function toggleMute() {
-  muted = !muted
-  writePref('muted', muted ? '1' : '0')
-  if (rig) rig.master.gain.setTargetAtTime(muted ? 0 : MASTER, rig.ctx.currentTime, 0.03)
-  muteListeners.forEach((fn) => fn())
-}
-export const useMuted = () => useSyncExternalStore(
-  (cb) => { muteListeners.add(cb); return () => { muteListeners.delete(cb) } },
-  () => muted,
-)
-
-interface Rig {
-  ctx: AudioContext
-  master: GainNode
-  limiter: DynamicsCompressorNode
-  world: GainNode
-  stage: GainNode
-  noise: AudioBuffer
-  wind: GainNode
-  windTone: BiquadFilterNode
-  motor: GainNode
-  motorOsc: OscillatorNode[]
-  motorTone: BiquadFilterNode
-  drill: GainNode
-  drillOsc: OscillatorNode
-  vent: GainNode
-  ventTone: BiquadFilterNode
-  signal: GainNode
-}
-let rig: Rig | null = null
-
-function build(): Rig {
-  const ctx = new AudioContext()
-  const limiter = new DynamicsCompressorNode(ctx, { threshold: -9, knee: 4, ratio: 20, attack: 0.002, release: 0.18 })
-  const master = new GainNode(ctx, { gain: muted ? 0 : MASTER })
-  master.connect(limiter).connect(ctx.destination)
-  const world = new GainNode(ctx, { gain: 0 })
-  const stage = new GainNode(ctx, { gain: 1 })
-  world.connect(master)
-  stage.connect(master)
-
-  const noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate)
-  const data = noise.getChannelData(0)
-  let brown = 0
-  for (let i = 0; i < data.length; i++) {
-    const white = Math.random() * 2 - 1
-    brown = (brown + 0.05 * white) / 1.05
-    data[i] = white * 0.35 + brown * 2.2
-  }
-  const loopNoise = () => {
-    const src = new AudioBufferSourceNode(ctx, { buffer: noise, loop: true })
-    src.start(0, Math.random() * 2)
-    return src
-  }
-
-  // Wind: thick air is a low pressure on the ears, not a whistle.
-  const wind = new GainNode(ctx, { gain: 0 })
-  const windTone = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 240, Q: 0.8 })
-  loopNoise().connect(windTone).connect(wind).connect(world)
-  const sway = new OscillatorNode(ctx, { frequency: 0.09 })
-  const swayDepth = new GainNode(ctx, { gain: 70 })
-  sway.connect(swayDepth).connect(windTone.frequency)
-  sway.start()
-
-  const motor = new GainNode(ctx, { gain: 0 })
-  const motorTone = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 300, Q: 2 })
-  const motorOsc = (['sawtooth', 'triangle', 'square'] as const).map((type, i) => {
-    const o = new OscillatorNode(ctx, { type, frequency: 40 })
-    o.connect(new GainNode(ctx, { gain: [0.4, 0.7, 0.12][i] })).connect(motorTone)
-    o.start()
-    return o
-  })
-  motorTone.connect(motor).connect(world)
-
-  const drill = new GainNode(ctx, { gain: 0 })
-  const drillOsc = new OscillatorNode(ctx, { type: 'sawtooth', frequency: 86 })
-  const chop = new GainNode(ctx, { gain: 0.5 })
-  const chopLfo = new OscillatorNode(ctx, { type: 'square', frequency: 23 })
-  chopLfo.connect(new GainNode(ctx, { gain: 0.4 })).connect(chop.gain)
-  chopLfo.start()
-  drillOsc.connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 420, Q: 1.2 })).connect(chop)
-  loopNoise().connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 1300, Q: 1.6 })).connect(new GainNode(ctx, { gain: 0.7 })).connect(chop)
-  chop.connect(drill).connect(world)
-  drillOsc.start()
-
-  const vent = new GainNode(ctx, { gain: 0 })
-  const ventTone = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 90 })
-  loopNoise().connect(ventTone).connect(vent).connect(world)
-
-  // The signal: two tones a hair apart that never settle. Louder the closer you are.
-  const signal = new GainNode(ctx, { gain: 0 })
-  for (const f of [311.1, 313.4, 466.2]) {
-    const o = new OscillatorNode(ctx, { type: 'sine', frequency: f })
-    o.connect(new GainNode(ctx, { gain: 0.33 })).connect(signal)
-    o.start()
-  }
-  signal.connect(world)
-
-  return { ctx, master, limiter, world, stage, noise, wind, windTone, motor, motorOsc, motorTone, drill, drillOsc, vent, ventTone, signal }
-}
-
-interface ToneOptions { type?: OscillatorType; to?: number; at?: number; attack?: number; out?: AudioNode; cutoff?: number }
-/** One enveloped oscillator note. */
-function tone(freq: number, length: number, gain: number, o: ToneOptions = {}) {
-  if (!rig) return
-  const { ctx } = rig
-  const t = ctx.currentTime + (o.at ?? 0)
-  const osc = new OscillatorNode(ctx, { type: o.type ?? 'sine', frequency: freq })
-  if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t + length)
-  osc.frequency.setValueAtTime(freq, t)
-  const env = new GainNode(ctx, { gain: 0 })
-  env.gain.setValueAtTime(0, t)
-  env.gain.linearRampToValueAtTime(gain, t + (o.attack ?? 0.006))
-  env.gain.exponentialRampToValueAtTime(0.0001, t + length)
-  const last = o.cutoff ? osc.connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: o.cutoff })) : osc
-  last.connect(env).connect(o.out ?? rig.world)
-  osc.start(t)
-  osc.stop(t + length + 0.05)
-}
-
-interface HissOptions { type?: BiquadFilterType; to?: number; at?: number; attack?: number; q?: number; out?: AudioNode }
-/** One enveloped burst of filtered noise. */
-function hiss(freq: number, length: number, gain: number, o: HissOptions = {}) {
-  if (!rig) return
-  const { ctx } = rig
-  const t = ctx.currentTime + (o.at ?? 0)
-  const src = new AudioBufferSourceNode(ctx, { buffer: rig.noise, loop: true })
-  const filter = new BiquadFilterNode(ctx, { type: o.type ?? 'bandpass', frequency: freq, Q: o.q ?? 1 })
-  filter.frequency.setValueAtTime(freq, t)
-  if (o.to) filter.frequency.exponentialRampToValueAtTime(o.to, t + length)
-  const env = new GainNode(ctx, { gain: 0 })
-  env.gain.setValueAtTime(0, t)
-  env.gain.linearRampToValueAtTime(gain, t + (o.attack ?? 0.008))
-  env.gain.exponentialRampToValueAtTime(0.0001, t + length)
-  src.connect(filter).connect(env).connect(o.out ?? rig.world)
-  src.start(t, Math.random() * 2)
-  src.stop(t + length + 0.05)
-}
-
-/** Steel giving a little. `stress` 0..1 makes it lower, longer and louder. */
-function groan(stress: number) {
-  const base = 150 - stress * 85 + Math.random() * 25
-  const length = 0.8 + stress * 1.3
-  const gain = 0.07 + stress * 0.13
-  tone(base, length, gain, { type: 'sawtooth', to: base * (0.72 - stress * 0.15), attack: 0.12, cutoff: 420 })
-  tone(base * 2.76, length * 0.7, gain * 0.3, { type: 'triangle', to: base * 2.1, attack: 0.08 })
-  if (stress > 0.45) hiss(2600, 0.09, 0.12, { at: length * 0.3, q: 4 })
-}
-
-const CHIME: Record<SampleKind, number[]> = {
+const CHIME: Record<Exclude<SampleKind, StoryKind>, number[]> = {
   basalt: [196, 294],
   glass: [392, 587, 784],
   frost: [659, 988, 1319, 1760],
-  signal: [],
-  sulfide: [440, 660],
-  zircon: [523, 784, 1047],
-  ripple: [349, 523, 698],
-  recorder: [262, 392],
-  keystone: [294, 440, 587],
+  sulfide: [247, 370, 311, 494], // a trick in the middle: it is only fool's gold
+  zircon: [523, 784, 1047, 1568],
+  ripple: [349, 440, 523, 440, 698], // in and out, like the tide that made it
 }
-/** Four notes that refuse to resolve, each answered by a slightly wrong echo. */
-function signalMotif(out?: AudioNode) {
-  [233.1, 349.2, 329.6, 493.9].forEach((f, i) => {
+
+/** Four notes that refuse to resolve. Every find answers with them, each in its own voice. */
+const MOTIF = [233.1, 349.2, 329.6, 493.9]
+function storyMotif(kind: StoryKind, out?: AudioNode) {
+  if (kind === 'signal') MOTIF.forEach((f, i) => {
     tone(f, 1.9, 0.14, { at: i * 0.42, attack: 0.05, out })
     tone(f * 1.013, 1.6, 0.07, { at: i * 0.42 + 0.21, attack: 0.09, out })
   })
+  // Through a small speaker, sagging, with the reel ticking.
+  if (kind === 'recorder') {
+    hiss(2600, 2.9, 0.09, { attack: 0.1, q: 0.6, out })
+    MOTIF.forEach((f, i) => tone(f, 0.62, 0.13, { type: 'square', to: f * 0.955, at: 0.25 + i * 0.5, attack: 0.03, cutoff: 1100, out }))
+    for (let i = 0; i < 9; i++) hiss(3400, 0.02, 0.14, { at: 0.1 + i * 0.25, q: 6, out })
+  }
+  // Struck stone, the same notes from the far end, and water leaving.
+  if (kind === 'keystone') {
+    [...MOTIF].reverse().forEach((f, i) => {
+      tone(f, 1.5, 0.16, { type: 'triangle', at: i * 0.46, out })
+      tone(f * 2.76, 0.4, 0.05, { at: i * 0.46, out })
+      tone(f / 2, 1.8, 0.07, { at: i * 0.46 + 0.1, attack: 0.2, out })
+    })
+    hiss(900, 3.4, 0.13, { to: 240, attack: 1.1, q: 0.6, out })
+  }
   tone(58, 3.2, 0.22, { attack: 0.8, out })
 }
 
-export function playStoryMotif() { if (rig) signalMotif(rig.stage) }
+/** The motif at last gets its answer, or is let go. */
+function endingMotif(ending: Ending, out: AudioNode) {
+  if (ending === 'answer') {
+    MOTIF.forEach((f, i) => tone(f, 2.4, 0.12, { at: i * 0.38, attack: 0.05, out }))
+    // It lands on the note it always wanted, and more and more voices join.
+    ;[116.5, 233.1, 293.7, 349.2, 466.2, 587.3, 698.5, 932.3].forEach((f, i) => tone(f, 6 - i * 0.2, 0.09, { type: i < 4 ? 'triangle' : 'sine', at: 1.6 + i * 0.24, attack: 0.5, out }))
+    tone(41, 6, 0.24, { at: 1.6, attack: 1.4, out })
+  } else {
+    // Each time round one note fewer, until only the first is left.
+    let at = 0
+    for (let n = 4; n > 0; n--) {
+      for (let i = 0; i < n; i++) tone(MOTIF[i], 1.5, 0.05 + n * 0.02, { at: at + i * 0.36, attack: 0.06, out })
+      at += n * 0.36 + 0.45
+    }
+    hiss(300, 6.5, 0.08, { type: 'lowpass', to: 90, attack: 2, out })
+    tone(233.1, 3.4, 0.035, { at: at + 0.5, attack: 0.8, out })
+  }
+}
+
+/** For the results screen. With no argument it plays whichever find the last run brought home. */
+export function playStoryMotif(kind?: StoryKind) {
+  const { result } = useApp.getState()
+  if (rig && !result?.ending) storyMotif(kind ?? result?.storyFound ?? 'signal', rig.stage)
+}
 export function playClick() { if (rig) { tone(210, 0.06, 0.12, { type: 'triangle', out: rig.stage }); hiss(1900, 0.03, 0.1, { out: rig.stage }) } }
 export function playPurchase() { if (rig) for (let i = 0; i < 3; i++) { hiss(1500, 0.05, 0.2, { at: i * 0.08, out: rig.stage }); tone(130 + i * 45, 0.16, 0.16, { type: 'triangle', at: i * 0.08, out: rig.stage }) } }
+/** The suit radio opening and closing. */
+export function playRadio(open: boolean) {
+  hiss(open ? 2700 : 1500, open ? 0.09 : 0.05, open ? 0.2 : 0.12, { q: 2.5 })
+  if (open) tone(1240, 0.035, 0.06, { type: 'square', cutoff: 2600, at: 0.05 })
+}
+/** Moving between the two answers. The same note for both: neither is the right one. */
+export function playPick() { tone(349.2, 0.3, 0.12, { type: 'triangle' }) }
+
+const REPAIR_HIT: Record<NonNullable<ReturnType<typeof repairKind>>, () => void> = {
+  // a nut biting
+  clamp: () => { tone(185, 0.28, 0.34, { type: 'square', to: 150, cutoff: 900 }); tone(1110, 0.2, 0.1); hiss(2600, 0.05, 0.3, { q: 3 }) },
+  // a pocket of air let go
+  bleed: () => [330, 494, 740].forEach((f, i) => tone(f, 0.12, 0.16, { to: f * 1.5, at: i * 0.06 })),
+  // a tooth dropping home
+  timing: () => { tone(520, 0.3, 0.26, { type: 'triangle' }); tone(1390, 0.22, 0.12); hiss(3200, 0.04, 0.24); tone(120, 0.12, 0.3, { to: 70 }) },
+  // each cutter a step higher than the last
+  teeth: () => {
+    const r = live.run.repair
+    const f = [294, 330, 392, 440, 587][r?.kind === 'teeth' ? Math.max(0, r.at - 1) : 4]
+    tone(f, 0.2, 0.24, { type: 'triangle' }); tone(f * 3.02, 0.1, 0.08); hiss(4200, 0.03, 0.26, { q: 3 })
+  },
+  // the station clearing its throat
+  tune: () => { tone(660, 0.35, 0.1, { attack: 0.05 }); tone(990, 0.35, 0.07, { attack: 0.05, at: 0.05 }) },
+}
+const REPAIR_MISS: typeof REPAIR_HIT = {
+  clamp: () => { hiss(3600, 0.35, 0.36, { to: 700, q: 2 }); tone(300, 0.3, 0.26, { type: 'sawtooth', to: 70, cutoff: 1200 }) },
+  bleed: () => { tone(150, 0.3, 0.4, { to: 55 }); hiss(480, 0.3, 0.32, { to: 200 }) },
+  timing: () => { tone(98, 0.32, 0.34, { type: 'square', to: 62, cutoff: 500 }); for (let i = 0; i < 4; i++) hiss(1500 - i * 200, 0.05, 0.3, { at: i * 0.045, q: 4 }) },
+  teeth: () => { for (let i = 0; i < 5; i++) hiss(1900 + i * 260, 0.04, 0.26, { at: i * 0.035, q: 5 }); tone(130, 0.28, 0.3, { type: 'square', to: 80, cutoff: 600 }) },
+  tune: () => hiss(3000, 0.25, 0.25),
+}
+
+const TOOL: Record<ToolId, () => void> = {
+  foam: () => { hiss(2100, 1.1, 0.4, { to: 700, attack: 0.05, q: 0.8 }); for (let i = 0; i < 7; i++) tone(150 + Math.random() * 130, 0.1, 0.16, { to: 320, at: 0.12 + i * 0.12 }) },
+  jets: () => { hiss(500, 1.4, 0.85, { to: 1500, attack: 0.04, q: 0.5 }); tone(82, 1.2, 0.4, { type: 'sawtooth', to: 150, cutoff: 500 }) },
+  flare: () => {
+    hiss(700, 0.7, 0.35, { to: 3800, attack: 0.05, q: 3 })
+    tone(90, 0.4, 0.4, { to: 45, at: 0.7 })
+    for (let i = 0; i < 8; i++) tone(1400 + Math.random() * 1500, 0.35, 0.045, { at: 0.75 + i * 0.1 })
+  },
+  anchor: () => { for (const at of [0, 0.17]) { tone(140, 0.4, 0.4, { type: 'square', to: 95, cutoff: 700, at }); hiss(1200, 0.07, 0.4, { at, q: 3 }) } tone(58, 0.8, 0.4, { at: 0.17 }) },
+  kite: () => { for (let i = 0; i < 12; i++) hiss(1100 + i * 170, 0.05, 0.24, { at: i * 0.055, q: 3 }); [294, 392, 523, 698].forEach((f, i) => tone(f, 0.5, 0.12, { type: 'triangle', at: 0.3 + i * 0.13 })) },
+}
 
 function onEvent(e: GameEvent) {
   if (!rig) return
@@ -196,24 +124,20 @@ function onEvent(e: GameEvent) {
       hiss(2400, 0.18, 0.4, { to: 500 })
       tone(340, 0.5, 0.2, { type: 'square', to: 82, cutoff: 900 })
       break
-    case 'repairHit':
-      tone(520, 0.3, 0.26, { type: 'triangle' })
-      tone(1390, 0.22, 0.12)
-      hiss(3200, 0.04, 0.24)
-      break
-    case 'repairMiss':
-      tone(98, 0.32, 0.34, { type: 'square', to: 62, cutoff: 500 })
-      hiss(700, 0.2, 0.28)
-      break
+    case 'repairHit': REPAIR_HIT[repairKind() ?? 'timing'](); break
+    case 'repairMiss': REPAIR_MISS[repairKind() ?? 'timing'](); break
     case 'repaired':
       [330, 440, 660].forEach((f, i) => tone(f, 0.4, 0.18, { type: 'triangle', at: i * 0.075 }))
       break
     case 'sample':
-      if (e.kind === 'signal') signalMotif()
+      if (e.kind === 'signal' || e.kind === 'recorder' || e.kind === 'keystone') storyMotif(e.kind)
       else CHIME[e.kind].forEach((f, i) => {
         tone(f, 0.65, 0.2, { type: 'triangle', at: i * 0.07 })
         tone(f * 2.76, 0.25, 0.045, { at: i * 0.07 })
       })
+      break
+    case 'curio': // a music box with one key missing
+      [784, 988, 0, 1175, 880].forEach((f, i) => { if (f) { tone(f, 0.5, 0.13, { at: i * 0.11 }); tone(f * 4, 0.12, 0.03, { at: i * 0.11 }) } })
       break
     case 'cargoFull':
       tone(247, 0.14, 0.18, { type: 'triangle' })
@@ -227,6 +151,7 @@ function onEvent(e: GameEvent) {
       hiss(4200, 1.1, 0.4, { to: 500, q: 0.7, attack: 0.03 })
       tone(320, 0.7, 0.1, { to: 120 })
       break
+    case 'tool': TOOL[e.tool](); break
     case 'gustWarning':
       hiss(260, 1.6, 0.4, { to: 700, attack: 1.2, q: 2.5 })
       break
@@ -242,12 +167,49 @@ function onEvent(e: GameEvent) {
       }
       break
     }
+    case 'boltWarning': // the air standing on end: ticks that crowd together until it comes
+      hiss(2600, 1.6, 0.16, { to: 7000, attack: 1.3, q: 2 })
+      for (let i = 0; i < 11; i++) hiss(5200, 0.018, 0.12 + i * 0.022, { at: 1.55 * (1 - (1 - i / 11) ** 1.8), q: 5 })
+      tone(196, 1.6, 0.1, { to: 415, attack: 1.2, type: 'triangle' })
+      break
+    case 'bolt':
+      hiss(5200, 0.16, e.hit ? 0.9 : 0.6, { to: 900, q: 0.5 })
+      hiss(260, 1.9, e.hit ? 0.8 : 0.5, { type: 'lowpass', to: 60, attack: 0.02, at: 0.04 })
+      if (e.hit) tone(110, 0.7, 0.45, { type: 'sawtooth', to: 34, cutoff: 700 })
+      break
+    case 'quake':
+      hiss(70, 4, 0.8, { type: 'lowpass', to: 130, attack: 1 })
+      tone(36, 3.8, 0.45, { attack: 0.9, to: 29 })
+      for (let i = 0; i < 9; i++) hiss(300 + Math.random() * 500, 0.12, 0.22, { at: 0.9 + Math.random() * 2.4, q: 3 })
+      break
+    case 'glint':
+      [1047, 1319, 1568, 2093, 2637].forEach((f, i) => tone(f, 0.55, 0.09, { at: i * 0.06 }))
+      break
+    case 'glintGone':
+      tone(1568, 0.5, 0.07, { to: 784 }); tone(1047, 0.5, 0.06, { to: 523, at: 0.08 })
+      break
+    case 'jobDone':
+      [392, 494, 587, 784].forEach((f, i) => tone(f, 0.5, 0.13, { type: 'triangle', at: 0.5 + i * 0.09 }))
+      break
+    case 'jobFailed':
+      tone(330, 0.2, 0.16, { type: 'triangle' }); tone(262, 0.4, 0.16, { type: 'triangle', at: 0.17 })
+      break
     case 'heatCritical':
       [660, 660, 660].forEach((f, i) => tone(f, 0.13, 0.17, { type: 'triangle', at: i * 0.17 }))
       break
     case 'hullCritical':
       groan(1)
       tone(110, 1.2, 0.22, { type: 'triangle', to: 78, at: 0.1 })
+      break
+    case 'heartOpen': // the motif, all at once, from under the floor
+      MOTIF.forEach((f, i) => tone(f / 2, 4, 0.13, { type: 'triangle', at: i * 0.05, attack: 0.5 }))
+      tone(38, 3.2, 0.5, { attack: 0.3 })
+      hiss(140, 2.4, 0.4, { type: 'lowpass', to: 500, attack: 0.6 })
+      break
+    case 'choice':
+      if (e.choice === 'answer') [233.1, 349.2, 466.2, 698.5].forEach((f, i) => tone(f, 1.8, 0.14, { at: i * 0.06, attack: 0.03 }))
+      else [466.2, 349.2, 233.1].forEach((f, i) => tone(f, 1.4, 0.14, { at: i * 0.14, to: f * 0.94, attack: 0.03 }))
+      tone(48, 1.8, 0.6, { to: 27, at: 0.1 })
       break
     case 'launch':
       // A slow lift out of the murk, under everything else.
@@ -270,81 +232,19 @@ function onEvent(e: GameEvent) {
   }
 }
 
-function closeness(x: number, z: number, range: number) {
-  const { rover } = live.run
-  const f = Math.max(0, 1 - Math.hypot(x - rover.x, z - rover.z) / range)
-  return f * f
-}
-
-let nextGroan = 4
-let nextAlarm = 0
-
-function update(_: number, dt: number) {
-  if (!rig || rig.ctx.state !== 'running') return
-  const { screen } = useApp.getState()
-  const run = live.run
-  const t = rig.ctx.currentTime
-  const set = (p: AudioParam, v: number, tau = 0.08) => p.setTargetAtTime(v, t, tau)
-
-  const audible = screen === 'playing' ? (run.phase === 'lost' ? 0 : 1) : screen === 'title' || screen === 'workshop' ? 0.35 : 0
-  set(rig.world.gain, audible, audible ? 0.25 : 0.15)
-
-  const inPlay = screen === 'playing'
-  const surface = inPlay && run.phase === 'surface'
-  const fall = inPlay && run.phase !== 'surface' ? Math.min(1, Math.abs(run.craft.vy) / 40) : 0
-  set(rig.wind.gain, 0.34 + fall * 0.3 + (inPlay ? run.gust.strength * 0.25 : 0), 0.3)
-  set(rig.windTone.frequency, 230 + fall * 420 + (inPlay ? run.gust.strength * 260 : 0) + (run.craft.braking && fall ? 250 : 0), 0.25)
-
-  const speed = surface ? Math.abs(run.rover.speed) : 0
-  const pitch = 34 + speed * 9
-  rig.motorOsc.forEach((o, i) => set(o.frequency, pitch * [1, 2.01, 3.02][i] * (run.parts.motor.broken ? 0.82 + Math.random() * 0.12 : 1), 0.07))
-  set(rig.motorTone.frequency, 170 + speed * 85)
-  set(rig.motor.gain, surface ? 0.05 + Math.min(0.17, speed * 0.03) : 0)
-
-  set(rig.drill.gain, surface && run.rover.drilling ? 0.3 : 0, 0.04)
-  const target = run.nearDeposit === null ? undefined : run.deposits.find((d) => d.id === run.nearDeposit)
-  set(rig.drillOsc.frequency, 78 + (target?.progress ?? 0) * 46)
-
-  let rumble = 0
-  let erupting = false
-  if (surface) for (const v of run.vents) {
-    if (v.mode === 'quiet') continue
-    const level = closeness(v.x, v.z, 60) * (v.mode === 'erupting' ? 1 : 0.6)
-    if (level > rumble) { rumble = level; erupting = v.mode === 'erupting' }
-  }
-  set(rig.vent.gain, rumble * 1.1, 0.12)
-  set(rig.ventTone.frequency, erupting ? 420 : 95, 0.1)
-
-  const buried = surface ? run.deposits.find((d) => d.kind === 'signal' && !d.taken) : undefined
-  set(rig.signal.gain, buried ? closeness(buried.x, buried.z, 55) * 0.11 * (0.6 + 0.4 * Math.sin(t * 1.7)) : 0, 0.2)
-
-  if (!surface) return
-  nextGroan -= dt
-  const stress = 1 - run.hull / run.maxHull
-  if (nextGroan <= 0) {
-    if (stress > 0.08) groan(stress)
-    nextGroan = (11 - stress * 9.4) * (0.75 + Math.random() * 0.5)
-  }
-  nextAlarm -= dt
-  if (run.heat >= 82 && nextAlarm <= 0) {
-    const level = Math.min(1, (run.heat - 82) / 18)
-    tone(494 + level * 110, 0.14, 0.1 + level * 0.05, { type: 'triangle' })
-    tone(392 + level * 80, 0.16, 0.1 + level * 0.05, { type: 'triangle', at: 0.16 })
-    nextAlarm = 1.5 - level * 0.75
-  }
-}
-
 function unlock() {
-  rig ??= build()
-  if (rig.ctx.state !== 'running' && !document.hidden) void rig.ctx.resume()
-  if (import.meta.env.DEV) Object.assign(window, { __nbAudio: { rig, onEvent, groan, toggleMute } })
+  const synth = openSynth()
+  openVoices(synth)
+  if (synth.ctx.state !== 'running' && !document.hidden) void synth.ctx.resume()
+  if (import.meta.env.DEV) Object.assign(window, { __nbAudio: { rig: synth, onEvent, groan, toggleMute, endingMotif, playStoryMotif, playRadio } })
 }
 
 export function installAudio() {
   const stopEvents = onGameEvent(onEvent)
-  const stopFrames = onFrame(update)
+  const stopFrames = onFrame((_, dt) => { if (rig?.ctx.state === 'running') updateVoices(dt) })
   const stopStore = useApp.subscribe((s, prev) => {
-    if (s.runId !== prev.runId) { nextGroan = 5; nextAlarm = 0 }
+    if (s.runId !== prev.runId) resetVoices()
+    if (s.screen === 'results' && prev.screen !== 'results' && s.result?.ending && rig) endingMotif(s.result.ending, rig.stage)
   })
   // rAF stops in a hidden tab, so the last levels would hang. Suspend the whole context instead.
   const onVisibility = () => { if (rig) void (document.hidden ? rig.ctx.suspend() : rig.ctx.resume()) }

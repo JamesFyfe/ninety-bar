@@ -1,0 +1,105 @@
+/* The repair games sit beside the rover, never on it. */
+.repair { top: 50%; right: max(3.5vw, var(--edge)); width: min(440px, 40vw); padding: 11px 16px 13px; transform: translateY(-62%); --steel: #7d6650; --steel-lit: #a58b6f; --dark: var(--groove); }
+.repair-head { display: flex; align-items: center; gap: 10px; font-size: 22px; line-height: 1.2; min-height: 28px; }
+.bolts { margin-left: auto; display: flex; gap: 8px; }
+.bolts i { width: 19px; height: 19px; border-radius: 50%; background: var(--groove); box-shadow: inset 0 0 0 2px var(--ink-dim); }
+.bolts i.set { background: linear-gradient(45deg, transparent 43%, var(--soot) 43% 57%, transparent 57%) var(--ink); box-shadow: none; }
+.ui .repair-help { display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 30px; font-size: 18px; font-weight: 600; text-align: center; }
+.repair-leave { color: var(--ink-dim); font-size: 15px; white-space: nowrap; margin-left: auto; }
+.repair-how { margin-left: auto; }
+.repair-now { display: none; margin-left: auto; padding: 0 14px 2px; border-radius: 3px; background: var(--amber); color: var(--soot); font-size: 20px; }
+.repair[data-now='in'] .repair-now { display: block; }
+.repair[data-now='in'] .repair-how { display: none; }
+.repair.hit { animation: hit .25s; }
+.repair.miss { animation: miss .32s; }
+.repair.done { animation: bow .52s ease-in forwards; }
+@keyframes hit { from { outline: 6px solid var(--ink); } to { outline: 0 solid transparent; } }
+@keyframes miss { 0% { outline: 5px solid var(--amber); } 20% { translate: -9px 0; } 45% { translate: 8px 0; } 70% { translate: -5px 0; } 100% { outline: 0 solid transparent; } }
+@keyframes bow { 0% { outline: 5px solid var(--ink); } 45% { outline: 0 solid transparent; opacity: 1; scale: 1; } 100% { opacity: 0; scale: .94; } }
+
+.mech { display: block; width: 100%; margin: 6px 0; overflow: visible; }
+.mech path, .mech circle, .mech ellipse, .mech rect { stroke-linejoin: round; }
+.m-steel { fill: var(--steel); stroke: var(--groove); stroke-width: 1.5; }
+.m-zone { fill: var(--amber); }
+.m-hole, .m-socket { fill: var(--groove); }
+.m-groove { fill: none; stroke: #5b4836; stroke-width: 4; }
+
+/* seal: the screw press */
+.clamp .m-line { fill: none; stroke: var(--ink); stroke-width: 2; }
+.clamp .m-tick { stroke: var(--ink-dim); stroke-width: 1.6; }
+.clamp .m-strip { stroke: var(--ink-dim); stroke-width: 3; stroke-dasharray: 5 4; }
+.m-rubber { fill: var(--groove); }
+.m-steam { fill: none; stroke: var(--ink); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 8 9; }
+.m-shank { fill: var(--steel); }
+.m-thread { fill: none; stroke: #3d2d20; stroke-width: 22; }
+.m-head, .m-collar { fill: var(--ink-dim); stroke: var(--groove); stroke-width: 1.5; }
+.m-active .m-head, .m-active .m-collar { fill: var(--ink); }
+.m-facet { stroke: #6e5c48; stroke-width: 2.5; }
+.m-set .m-head, .m-set .m-collar { fill: #8f7a62; }
+.m-idle { opacity: .55; }
+.clamp[data-now='in'] .m-active .m-head { fill: #fffdf6; }
+.clamp[data-now='in'] .m-active .m-collar { fill: #fffdf6; stroke: var(--soot); stroke-width: 3; }
+
+/* cooler: the sight glass */
+.m-pipe { fill: none; stroke: var(--groove); stroke-width: 14; stroke-linecap: round; }
+.m-air { fill: none; stroke: var(--ink-dim); stroke-width: 6; stroke-linecap: round; }
+.m-coolant { fill: none; stroke: var(--coolant); stroke-width: 11; }
+.m-glass { fill: var(--coolant); stroke: var(--groove); stroke-width: 3; }
+.m-stop { fill: var(--groove); }
+.m-shine { stroke: #fff; stroke-width: 3; opacity: .35; stroke-linecap: round; }
+.m-bubble ellipse, .m-bubble circle { fill: var(--ink); stroke: #174f49; stroke-width: 2; }
+.m-bubble path { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; }
+.m-collars rect { fill: var(--soot); stroke: var(--amber); stroke-width: 3; }
+.m-collars > path { fill: none; stroke: var(--amber); stroke-width: 4; }
+.m-collars.lit rect { fill: var(--amber); }
+.m-push path { fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; opacity: .3; }
+.m-push[data-way='left'] .to-left, .m-push[data-way='right'] .to-right { opacity: 1; }
+
+/* motor: cog and rack */
+.m-rail { stroke: #4a3726; stroke-width: 5; }
+.m-cog > g > path:first-child { fill: var(--ink); stroke: var(--groove); stroke-width: 1.5; }
+.m-cut { fill: var(--soot); }
+.m-spokes { stroke: var(--ink); stroke-width: 4.500; clip-path: circle(14px at 0 0); }
+.m-hub { fill: var(--ink); stroke: var(--soot); stroke-width: 2; }
+.m-pin { fill: var(--ink); stroke: var(--soot); stroke-width: 2; }
+.m-gap.lit .m-zone { fill: #ffd27a; }
+.m-spark { stroke: #ffe3a6; stroke-width: 4; stroke-linecap: round; opacity: 0; }
+
+/* drill: cutters and bit */
+.m-tooth path { fill: var(--soot-up); stroke: var(--ink-dim); stroke-width: 3; }
+.m-tooth[data-state='now'] path { fill: var(--amber); stroke: var(--soot); }
+.m-tooth[data-state='done'] path { fill: var(--ink); stroke: var(--soot); }
+.m-ember { fill: #ffe3a6; }
+
+/* antenna: scope and dial */
+.m-screen { fill: var(--groove); stroke: var(--steel); stroke-width: 3; }
+.m-grid { stroke: rgb(243 232 213 / .13); stroke-width: 1; }
+.m-theirs { fill: none; stroke: var(--ink-dim); stroke-width: 11; stroke-linecap: round; opacity: .6; }
+.m-mine { fill: none; stroke: var(--amber); stroke-width: 4; stroke-linecap: round; }
+.tune.locked .m-mine { stroke: #fffdf6; stroke-width: 5; }
+.tune.locked .m-theirs { stroke: var(--amber); opacity: 1; }
+.m-ring { fill: none; stroke: var(--groove); stroke-width: 9; }
+.m-ring-fill { fill: none; stroke: var(--amber); stroke-width: 9; }
+.m-knob { fill: var(--steel); stroke: var(--groove); stroke-width: 2; }
+.m-mark { stroke: var(--ink); stroke-width: 6; stroke-linecap: round; }
+
+/* Thumbs: portrait puts it in the sky, landscape in place of the strip. */
+.touch .repair { padding: 7px 12px 8px; }
+.touch .repair-head { font-size: 19px; min-height: 24px; }
+.ui .touch .repair-help { font-size: 16px; min-height: 25px; }
+.touch .repair-how { margin-right: auto; }
+.touch .repair-now { margin-right: auto; }
+@media (orientation: portrait) {
+  .hud .repair { top: 120px; right: auto; left: 50%; transform: translateX(-50%); width: min(420px, calc(100vw - 16px)); }
+  .hud:not(.touch) .repair { top: 140px; }
+}
+@media (orientation: landscape) {
+  .touch .repair { top: 8px; right: auto; left: 50%; transform: translateX(-50%); width: min(400px, calc(100vw - 440px)); padding: 5px 12px 6px; }
+  .touch .mech { margin: 2px 0; }
+}
+@media (min-width: 1600px) and (min-height: 850px) {
+  .hud:not(.touch) > .repair { zoom: 1.35; width: 460px; right: 60px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .repair.hit, .repair.miss { animation: none; }
+}

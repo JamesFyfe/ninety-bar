@@ -1,77 +1,76 @@
 // Keyboard and touch both write to `input`. Held fields change only on events, so scripted
 // play-tests can write to `input` directly without being overwritten.
 import { clearInput, input, live, useApp } from '../runtime'
+import type { Dir } from '../game/types'
 import { toggleMute } from './audio'
+import { chooser, pickChoice } from './chooser'
 
 const held = new Set<string>()
 const GAME_KEYS = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-  'Space', 'KeyE', 'KeyR', 'KeyF', 'KeyQ',
+  'Space', 'KeyE', 'KeyR', 'KeyF', 'KeyQ', 'Digit1', 'Digit2', 'Numpad1', 'Numpad2',
 ])
+const DIR: Record<string, Dir> = {
+  KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down',
+  KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
+}
 const any = (...codes: string[]) => codes.some((c) => held.has(c))
 
 function applyHeld() {
   input.throttle = (any('KeyW', 'ArrowUp') ? 1 : 0) - (any('KeyS', 'ArrowDown') ? 1 : 0)
   input.steer = (any('KeyD', 'ArrowRight') ? 1 : 0) - (any('KeyA', 'ArrowLeft') ? 1 : 0)
   input.action = any('Space', 'KeyE')
+  // While the question is up, left/right and ACTION answer it. Throttle still drives, so walking away works.
+  if (chooser.open) { input.steer = 0; input.action = false }
+}
+/** Call when the question appears or goes: a key held from before must not answer it. */
+export function refreshInput() {
+  held.delete('Space'); held.delete('KeyE')
+  applyHeld()
 }
 
 function release() {
   held.clear()
+  chooser.held = false
   clearInput()
 }
-
-/** The workshop can be opened from two places; Back returns to the right one. */
-let workshopFrom: 'title' | 'results' = 'title'
-export function openWorkshop() {
-  const { screen, setScreen } = useApp.getState()
-  workshopFrom = screen === 'results' ? 'results' : 'title'
-  setScreen('workshop')
-}
-export function closeWorkshop() { useApp.getState().setScreen(workshopFrom) }
 
 export function pause() {
   const { screen, setScreen } = useApp.getState()
   if (screen === 'playing') setScreen('paused')
 }
 
+/** What is left for menus here: leaving the pause screen, and Enter for the main button. Everything else
+ *  (arrows, tabs, Escape) belongs to screens/nav.ts, which hears the keys first. */
 function menuKey(e: KeyboardEvent) {
   const { screen, setScreen } = useApp.getState()
-  if (e.code === 'Escape' || (e.code === 'KeyP' && screen === 'paused')) {
-    // A confirm step handles its own Escape first.
-    if (e.defaultPrevented) return
-    if (screen === 'paused') setScreen('playing')
-    else if (screen === 'workshop') closeWorkshop()
-    else return
-    e.preventDefault()
-    return
-  }
-  const focused = document.activeElement
-  const onControl = focused instanceof HTMLButtonElement
-  if (e.code === 'Enter' && !onControl) {
+  if (screen === 'paused' && (e.code === 'Escape' || e.code === 'KeyP')) setScreen('playing')
+  else if (e.code === 'Enter' && !(document.activeElement instanceof HTMLButtonElement)) {
     document.querySelector<HTMLButtonElement>('.screen [data-primary]')?.click()
-    e.preventDefault()
-    return
-  }
-  const step = e.code === 'ArrowDown' || e.code === 'ArrowRight' ? 1 : e.code === 'ArrowUp' || e.code === 'ArrowLeft' ? -1 : 0
-  if (!step) return
-  const buttons = [...document.querySelectorAll<HTMLButtonElement>('.screen button:not([disabled])')]
-  if (!buttons.length) return
-  const at = buttons.indexOf(focused as HTMLButtonElement)
-  buttons[at < 0 ? 0 : (at + step + buttons.length) % buttons.length].focus()
+  } else return
   e.preventDefault()
 }
 
 function onKeyDown(e: KeyboardEvent) {
   if (e.ctrlKey || e.metaKey || e.altKey) return
   if (e.code === 'KeyM') { if (!e.repeat) toggleMute(); return }
-  if (useApp.getState().screen !== 'playing') { if (!e.repeat || e.code.startsWith('Arrow')) menuKey(e); return }
+  if (useApp.getState().screen !== 'playing') { if (!e.repeat) menuKey(e); return }
   if (e.code === 'Escape' || e.code === 'KeyP') { if (!e.repeat) pause(); e.preventDefault(); return }
   if (!GAME_KEYS.has(e.code)) return
   e.preventDefault()
   if (e.repeat) return
   held.add(e.code)
-  if (e.code === 'Space' && live.run.repair) input.repairStrike = true
+  const act = e.code === 'Space' || e.code === 'KeyE'
+  if (chooser.open) {
+    if (DIR[e.code] === 'left') pickChoice('answer')
+    if (DIR[e.code] === 'right') pickChoice('silence')
+    if (act) chooser.held = true
+  } else if (live.run.repair) {
+    if (act) input.repairStrike = true
+    input.repairKey = DIR[e.code] ?? input.repairKey
+  }
+  if (e.code === 'Digit1' || e.code === 'Numpad1') input.tool = 0
+  if (e.code === 'Digit2' || e.code === 'Numpad2') input.tool = 1
   if (e.code === 'KeyR') input.repairToggle = true
   if (e.code === 'KeyF') input.flush = true
   if (e.code === 'KeyQ') input.drop = true
@@ -80,6 +79,7 @@ function onKeyDown(e: KeyboardEvent) {
 
 function onKeyUp(e: KeyboardEvent) {
   if (!held.delete(e.code)) return
+  if (!any('Space', 'KeyE')) chooser.held = false
   applyHeld()
 }
 

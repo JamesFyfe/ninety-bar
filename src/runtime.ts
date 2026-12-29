@@ -5,8 +5,7 @@ import { buyUpgrade, finishRun, loadMeta, newMeta, saveMeta } from './game/meta'
 import { isUnlocked } from './game/regions'
 import type { GameEvent, GameState, Input, Meta, RunResult, RunSetup, UpgradeId } from './game/types'
 
-/** 'workshop' is the old standalone shop; it lives on the station now and goes away once nothing uses it. */
-export type Screen = 'title' | 'station' | 'playing' | 'paused' | 'results' | 'workshop'
+export type Screen = 'title' | 'station' | 'playing' | 'paused' | 'results'
 
 export const input: Input = {
   throttle: 0, steer: 0, action: false,

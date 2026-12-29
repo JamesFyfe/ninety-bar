@@ -1,0 +1,130 @@
+/* Everything the four acts added to the HUD: tools, job, radio, strip marks, the heart, the escape. */
+
+/* Strip */
+.strip-curio { color: var(--ink); }
+.strip-heart { color: var(--amber); }
+.strip-heart text { fill: var(--amber); font-size: 15px; font-weight: 700; paint-order: stroke; stroke: var(--soot); stroke-width: 5px; }
+.strip-bolt, .strip .glint { color: var(--amber); }
+.strip.dark :is(.strip-card, .strip-tick) { opacity: .12; }
+.strip.dark .strip-rule { opacity: .35; }
+.strip-lost { position: absolute; left: 0; right: 0; top: 10px; text-align: center; font-size: 15px; font-weight: 600; color: var(--ink-dim); animation: flicker 1.3s steps(1) infinite; }
+@keyframes flicker { 0%, 46%, 54%, 100% { opacity: 1; } 47%, 53%, 81%, 84% { opacity: .25; } }
+
+/* Tools */
+.tools { display: grid; gap: 6px; height: var(--dial); grid-auto-rows: calc((var(--dial) - 6px) / 2); align-content: end; }
+.tool { width: 70px; padding: 5px 5px 6px; display: grid; grid-template-rows: 1fr auto; gap: 3px; }
+.tool-face { position: relative; display: grid; place-items: center; border-radius: 3px; overflow: hidden; background: var(--groove); box-shadow: inset 0 2px 3px #000; }
+.tool.ready .tool-face { background: var(--soot-up); }
+.tool.active .tool-face { background: var(--ink); color: var(--soot); }
+.tool.active .tool-face::after, .tool-pad.active::after { content: ''; position: absolute; inset: auto 0 0; height: 5px; background: var(--amber); transform: scaleX(var(--last)); transform-origin: 0 50%; }
+.tool.spent { color: #8d7d69; }
+.sweep { position: absolute; inset: -30%; background: conic-gradient(rgb(11 7 5 / .78) calc(var(--cool) * 360deg), transparent 0); transform: scaleX(-1); }
+.tool-foot { display: flex; align-items: center; gap: 5px; font-size: 13px; line-height: 1; white-space: nowrap; color: var(--ink-dim); }
+.tool-foot kbd { margin: 0; min-width: 1.35em; padding: 0 .2em; line-height: 1.25; }
+.tool:not(.ready):not(.active) kbd { background: var(--ink-dim); }
+
+/* Job: one line under the clock */
+.job { top: 80px; left: var(--edge); max-width: 300px; padding: 6px 12px 10px 9px; display: flex; align-items: center; gap: 8px; font-size: 15px; line-height: 1.15; overflow: hidden; }
+.job-text { color: var(--ink-dim); }
+.job-count { font-weight: 700; white-space: nowrap; margin-left: auto; }
+.job-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--groove); }
+.job-bar i { display: block; height: 100%; background: var(--ink); transform-origin: 0 50%; transition: transform .2s; }
+.job.tight .job-count { color: var(--amber); }
+.job.tight .job-bar i { background: var(--amber); }
+.job:is(.reached, .done) { box-shadow: inset 0 0 0 2px var(--ink), 0 3px 10px rgb(30 10 0 / .4); }
+.job.failed { color: var(--ink-dim); }
+.job.failed .job-text { text-decoration: line-through; }
+
+/* Radio: a subtitle under the strip */
+.ui .radio { top: 82px; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(520px, calc(100vw - 660px)); padding: 6px 16px 9px; font-size: 18px; text-align: center; text-wrap: balance; animation: tune-in .16s steps(3); }
+.radio-who { font-weight: 700; color: var(--ink-dim); margin-right: 5px; }
+@keyframes tune-in { from { opacity: 0; clip-path: inset(0 40% 0 40%); } }
+
+/* Quake: the instruments rattle in their mounts. The prompt stays still to be read. */
+.quaking > :is(.strip, .cluster, .clock, .rack, .job) { animation: rattle .11s linear infinite alternate; }
+.quaking > .cluster.right { animation-duration: .09s; }
+@keyframes rattle { from { translate: -1.5px 1px; } to { translate: 1.5px -1.5px; } }
+
+/* The heart */
+.question { left: 50%; bottom: 24px; transform: translateX(-50%); width: min(620px, calc(100vw - 640px)); display: grid; gap: 8px; justify-items: center; }
+.ui .question-text { padding: 9px 26px 13px; font-size: 27px; font-weight: 700; line-height: 1.2; text-align: center; text-wrap: balance; }
+.question-text span { display: block; }
+.answers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
+.answer { position: relative; overflow: hidden; border: 0; padding: 12px 14px 16px; min-height: 92px; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: auto; touch-action: none; cursor: pointer; text-align: center; }
+.answer kbd { margin-right: .5em; }
+.answer strong { position: relative; font-size: 23px; line-height: 1.2; }
+.answer > span { position: relative; font-size: 16px; line-height: 1.25; text-wrap: balance; }
+.answer.picked { box-shadow: inset 0 0 0 3px var(--ink), 0 3px 10px rgb(30 10 0 / .4); }
+.answer-hold { position: absolute; inset: 0; background: #75512a; transform: scaleX(var(--hold, 0)); transform-origin: 0 50%; }
+.ui .question-help { padding: 3px 14px 6px; font-size: 16px; }
+
+/* The run home */
+.escape { top: 82px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 4px 22px 8px 14px; border-radius: 5px; background: var(--amber); color: var(--soot); box-shadow: inset 0 -4px 0 #a86c05, 0 3px 10px rgb(30 10 0 / .4); font-weight: 700; white-space: nowrap; animation: urge .62s ease-in-out infinite alternate; }
+.escape-metres { font-size: 34px; line-height: 1.1; min-width: 2.7em; text-align: right; }
+.escape-word { font-size: 22px; }
+@keyframes urge { from { scale: 1; } to { scale: 1.05; } }
+.ui .escaping > .radio { top: 148px; }
+.escaping > .strip { box-shadow: inset 0 0 0 2px var(--amber), 0 3px 10px rgb(30 10 0 / .4); }
+
+/* Thumbs */
+.pads-main { display: flex; gap: 10px; align-items: flex-end; }
+.pads-tools { display: grid; gap: 6px; }
+.pad.tool-pad { position: relative; overflow: hidden; width: 56px; height: 52px; font-size: 12px; }
+.tool-pad > :not(.sweep) { position: relative; }
+.ui .tool-pad.active { background: var(--ink); color: var(--soot); }
+.pad.main { height: 104px; }
+.dpad { display: grid; grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(3, 52px); gap: 4px; }
+.pad.dir { width: 56px; height: 52px; background: var(--ink); color: var(--soot); box-shadow: inset 0 -4px 0 #a8967c, 0 3px 8px rgb(30 10 0 / .4); }
+.dir.up { grid-area: 1 / 2; } .dir.left { grid-area: 2 / 1; } .dir.right { grid-area: 2 / 3; } .dir.down { grid-area: 3 / 2; }
+.stick.idle { opacity: .3; }
+.stick.dial { box-shadow: inset 0 0 0 4px var(--amber); }
+.stick-ways { position: absolute; inset: 0; fill: none; stroke: var(--amber); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+.stick > .knob { grid-area: 1 / 1; z-index: 1; }
+
+@media (orientation: portrait) {
+  .touch .job { top: 238px; }
+  .ui .touch .radio { top: 288px; max-width: calc(100vw - 24px); }
+  .touch .escape { top: 238px; }
+  .touch.escaping .job { display: none; }
+  .ui .touch.escaping .radio { top: 300px; }
+  /* The gauges move up and the mechanism follows, so the rover stays in view below. */
+  .touch.repairing > :is(.strip, .clock, .rack, .job, .pause-button) { display: none; }
+  .touch.repairing .cluster { top: 8px; }
+  .touch .question { bottom: 176px; width: calc(100vw - 16px); }
+  .touch .answer { min-height: 116px; }
+  .touch .parts { gap: 2px; }
+  .touch .part { height: 19px; }
+}
+@media (orientation: landscape) {
+  .touch .job { top: 160px; max-width: 220px; font-size: 14px; }
+  .ui .touch .radio { top: 72px; max-width: min(420px, calc(100vw - 420px)); font-size: 16px; padding: 4px 12px 7px; }
+  .touch .escape { top: 72px; padding: 1px 16px 5px 10px; }
+  .touch .escape-metres { font-size: 27px; }
+  .ui .touch.escaping .radio { top: 122px; }
+  .touch .question { bottom: 10px; width: calc(100vw - 340px); left: calc(50% + 70px); gap: 5px; }
+  .ui .touch .question-text { font-size: 22px; padding: 5px 18px 8px; }
+  .touch .answer { min-height: 84px; padding: 8px 10px 12px; }
+  .ui .touch .question-help { display: none; }
+  /* The mechanism takes the strip's place: you are not going anywhere until it is done. */
+  .touch.repairing > :is(.strip, .pause-button, .rack) { display: none; }
+  .touch .part { height: 20px; padding: 0 4px 1px; }
+}
+@media (max-width: 1100px) {
+  .hud:not(.touch) .question { bottom: calc(var(--dial) + 64px); width: min(620px, calc(100vw - 24px)); }
+  .ui .hud:not(.touch) .radio { max-width: min(520px, calc(100vw - 24px)); }
+}
+@media (max-width: 760px) {
+  .hud:not(.touch) .job { top: 140px; }
+  .hud:not(.touch) :is(.radio, .escape) { top: 180px; }
+  .ui .hud:not(.touch).escaping .radio { top: 240px; }
+  .hud:not(.touch) .tool { width: 50px; }
+  .hud:not(.touch) .tool-foot { font-size: 0; }
+  .hud:not(.touch) .tool-foot kbd { font-size: 13px; }
+  .hud:not(.touch) .parts { position: absolute; bottom: calc(var(--dial) + 6px); left: 0; width: max-content; grid-auto-flow: column; }
+  .hud:not(.touch) .part { padding: 0 5px; }
+  .hud:not(.touch) .part-name { display: none; }
+  .hud:not(.touch) :is(.prompt, .question) { bottom: calc(var(--dial) + 62px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quaking > *, .escape, .strip-lost, .ui .radio { animation: none !important; }
+}

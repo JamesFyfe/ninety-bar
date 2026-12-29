@@ -38,5 +38,8 @@
 
 .kind-basalt { color: #cf9468; }
 .kind-glass { color: #b9c25a; }
-.kind-frost, .kind-signal { color: var(--ink); }
+.kind-frost, .kind-signal, .kind-recorder, .kind-keystone { color: var(--ink); }
+.kind-sulfide { color: #e3c667; }
+.kind-zircon { color: #e58f7a; }
+.kind-ripple { color: #cdb7a4; }
 .icon { display: block; flex: none; }
