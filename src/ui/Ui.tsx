@@ -1,8 +1,32 @@
+import { useEffect } from 'react'
 import { useApp } from '../runtime'
+import { installAudio } from './audio'
+import { useCoarse } from './hooks'
+import { Hud } from './Hud'
+import { installInput } from './input'
+import { Pause } from './screens/Pause'
+import { Results } from './screens/Results'
+import { Title } from './screens/Title'
+import { Workshop } from './screens/Workshop'
+import './theme.css'
+import './hud.css'
+import './screens.css'
 
-// STUB: replaced by the UI work. Everything in the DOM above the canvas starts here.
 export function Ui() {
-  const { screen, startRun } = useApp()
-  if (screen === 'playing') return null
-  return <button style={{ position: 'fixed', inset: 'auto auto 20px 20px' }} onClick={startRun}>Start</button>
+  const screen = useApp((s) => s.screen)
+  const touch = useCoarse()
+  useEffect(() => {
+    const stops = [installInput(), installAudio()]
+    return () => stops.forEach((stop) => stop())
+  }, [])
+
+  return (
+    <div className="ui">
+      {screen === 'playing' && <Hud touch={touch} />}
+      {screen === 'title' && <Title touch={touch} />}
+      {screen === 'paused' && <Pause touch={touch} />}
+      {screen === 'results' && <Results />}
+      {screen === 'workshop' && <Workshop />}
+    </div>
+  )
 }

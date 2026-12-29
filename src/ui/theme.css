@@ -1,0 +1,42 @@
+:root {
+  --soot: #17100b;
+  --soot-up: #2a1c12;
+  --groove: #0b0705;
+  --ink: #f3e8d5;
+  --ink-dim: #bfae95;
+  --amber: #f4a81c;
+  --red: #dc2a1b;      /* only for "you are about to die" */
+  --coolant: #35a99d;  /* only for coolant */
+  --face: 'Avenir Next Condensed', 'Bahnschrift', 'Roboto Condensed', 'Ubuntu Condensed', 'Liberation Sans Narrow', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif;
+}
+
+.ui {
+  position: fixed; inset: 0; z-index: 1;
+  pointer-events: none;
+  font-family: var(--face); font-stretch: condensed; font-weight: 500; font-size: 17px; line-height: 1.3;
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--ink);
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.ui h1, .ui h2, .ui p, .ui ul, .ui dl, .ui dd { margin: 0; padding: 0; }
+.ui ul { list-style: none; }
+.ui button { font: inherit; color: inherit; }
+
+/* A stamped plate: light catches the top edge, the bottom edge falls away. */
+.plate {
+  background: var(--soot);
+  border-radius: 5px;
+  box-shadow: inset 0 1px 0 rgb(243 232 213 / .2), inset 0 0 0 1px rgb(243 232 213 / .07), inset 0 -3px 0 var(--groove), 0 3px 10px rgb(30 10 0 / .4);
+}
+
+.ui kbd {
+  display: inline-block; min-width: 1.6em; padding: 0 .42em; margin: 0 .12em;
+  font: inherit; font-weight: 700; text-align: center; line-height: 1.4;
+  color: var(--soot); background: var(--ink); border-radius: 3px; box-shadow: 0 2px 0 #9c8b72;
+}
+
+.kind-basalt { color: #cf9468; }
+.kind-glass { color: #b9c25a; }
+.kind-frost, .kind-signal { color: var(--ink); }
+.icon { display: block; flex: none; }
