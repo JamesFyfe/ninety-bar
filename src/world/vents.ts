@@ -82,7 +82,7 @@ export class Vents {
 
   update(s: Stage) {
     let best = -1, bestScore = 0
-    const vents = s.run.vents, { dt, fx } = s
+    const vents = s.run.vents, { dt, fx } = s, [dr, dg, db] = s.look.dust
     for (let i = 0; i < this.items.length; i++) {
       const it = this.items[i], v = vents[i]
       if (!v) continue
@@ -105,7 +105,7 @@ export class Vents {
         const near = Math.max(0, 1 - d / 34)
         if (mode === 'erupting' && it.last !== 'erupting') {
           fx.burst(CHIP, 34, v.x, it.y + 0.8, v.z, 13, 2, 0.16, 0.12, 0.05, 0.03, 0.022, 1, 9, 0.35)
-          for (let k = 0; k < 30; k++) { const a = (k / 30) * 6.283; fx.spawn(PUFF, v.x + Math.cos(a), it.y + 0.4, v.z + Math.sin(a), Math.cos(a) * v.radius * 1.7, 0.4, Math.sin(a) * v.radius * 1.7, 2.2, 0.6, 2.2, 0.85, 0.42, 0.13, 0.7, 0, 1.7) }
+          for (let k = 0; k < 30; k++) { const a = (k / 30) * 6.283; fx.spawn(PUFF, v.x + Math.cos(a), it.y + 0.4, v.z + Math.sin(a), Math.cos(a) * v.radius * 1.7, 0.4, Math.sin(a) * v.radius * 1.7, 2.2, 0.6, 2.2, dr * 1.35, dg * 1.5, db * 1.5, 0.7, 0, 1.7) }
           s.shake(0.75 * near)
         }
         const rate = mode === 'erupting' ? 34 : mode === 'warning' ? 20 : 5
@@ -117,7 +117,7 @@ export class Vents {
           } else {
             const w = mode === 'warning' ? 1 : 0, rr = q < 0.35 ? 0.3 : v.radius * Math.random()
             const x = v.x + Math.cos(a) * rr, z = v.z + Math.sin(a) * rr
-            fx.spawn(PUFF, x, groundHeight(x, z, s.seed) + 0.25, z, 0.15, 0.7 + w * 2.2, 0.1, 2.4 - w, 0.14, 0.85 + w * 0.3, 0.85, 0.55, 0.24, 0.3 + w * 0.3, 0, 0.3)
+            fx.spawn(PUFF, x, groundHeight(x, z, s.seed) + 0.25, z, 0.15, 0.7 + w * 2.2, 0.1, 2.4 - w, 0.14, 0.85 + w * 0.3, 0.2 + dr * 1.05, 0.12 + dg * 1.6, 0.06 + db * 2, 0.3 + w * 0.3, 0, 0.3)
           }
         }
         if (mode !== 'quiet') s.shake(dt * near * (mode === 'erupting' ? 2.2 : 0.9))

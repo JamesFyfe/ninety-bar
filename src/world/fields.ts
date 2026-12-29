@@ -3,12 +3,13 @@ import {
   CustomBlending, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor,
   PlaneGeometry, ShaderMaterial, Vector3, type Texture,
 } from 'three'
-import { groundHeight } from '../game/terrain'
+import { grainHeading, groundHeight } from '../game/terrain'
 import { fogUniforms } from './haze'
 import { ease, rng, smooth } from './geo'
 import { NOISE } from './glsl'
-import { PUFF } from './particles'
+import { PUFF, SPARK } from './particles'
 import { HEIGHT_SPAN } from './ground'
+import type { Look } from './look'
 import type { Stage } from './stage'
 
 interface Opt { count: number; box: [number, number, number]; size: [number, number]; color: [number, number, number]; streak?: number; puffy?: boolean; hug?: boolean; fogReach?: number }
@@ -89,6 +90,7 @@ class Field {
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = 4
   }
+  tint(r: number, g: number, b: number, k = 1) { this.u.uColor.value.set(r * k, g * k, b * k) }
   alpha(v: number) { this.u.uAlpha.value = v; this.mesh.visible = v > 0.004 }
 }
 
@@ -103,7 +105,11 @@ export class Weather {
   private wasWarning = false
   private streak = 0
 
-  constructor(height: Texture) {
+  private crest = 0
+  private grain = 0
+
+  constructor(height: Texture, look: Look, seed: number) {
+    this.grain = grainHeading(seed)
     this.motes = new Field({ count: 420, box: [34, 14, 34], size: [0.01, 0.026], color: [0.95, 0.5, 0.2] }, 1, height)
     this.low = new Field({ count: 34, box: [90, 2.6, 90], size: [5, 12], color: [0.62, 0.27, 0.085], puffy: true, hug: true }, 2, height)
     this.streaks = new Field({ count: 620, box: [44, 11, 44], size: [0.012, 0.05], color: [1.5, 0.95, 0.45], streak: 1.5 }, 3, height)
@@ -111,47 +117,66 @@ export class Weather {
     this.rain = new Field({ count: 900, box: [34, 34, 34], size: [0.012, 0.034], color: [2.0, 1.75, 1.1], streak: 0.9 }, 5, height)
     this.cloud = new Field({ count: 90, box: [110, 90, 110], size: [9, 26], color: [0.92, 0.62, 0.2], puffy: true }, 6, height)
     for (const f of [this.motes, this.low, this.streaks, this.sheets, this.rain, this.cloud]) this.group.add(f.mesh)
+    const [r, g, b] = look.dust, warm = look.under ? 1.5 : 1
+    this.low.tint(r, g, b)
+    this.motes.tint(r + 0.3 * warm, g + 0.22, b + 0.1)
+    this.sheets.tint(r * 1.5, g * 1.7, b * 1.9)
+    this.streaks.tint(r + 0.85, g + 0.65, b + 0.34)
     this.rain.dir.set(0.06, 1, 0).normalize()
   }
 
   update(s: Stage) {
     const { dt, run, focus } = s
     const g = run.gust
-    const gx = Math.sin(g.angle), gz = -Math.cos(g.angle)
+    const drift = s.look.drift, own = drift > 0 && !g.warning && s.gust < 0.05 // the dunes' own steady wind
+    const angle = own ? this.grain : g.angle, gx = Math.sin(angle), gz = -Math.cos(angle)
     const near = 1 - smooth(12, 60, s.altitude)
 
     const wind = 0.35 + s.gust * 13
     this.motes.scroll.x += (s.gust > 0.02 ? gx * wind : 0.35) * dt
     this.motes.scroll.z += (s.gust > 0.02 ? gz * wind : 0.12) * dt
     this.motes.scroll.y += (0.05 + Math.sin(s.time * 0.3) * 0.05) * dt
-    this.motes.alpha(0.75 * near)
+    this.motes.alpha(s.look.motes * near)
 
     this.low.scroll.x += (0.5 + gx * s.gust * 10) * dt
     this.low.scroll.z += (0.2 + gz * s.gust * 10) * dt
     this.low.u.uTime.value = s.time
-    this.low.alpha(0.42 * near)
+    this.low.alpha(s.look.low * near)
 
     // Gust: thin telegraph streaks first, then sheets and a wall of dust rolling over the rover.
     const live = s.mode === 'surface'
-    const want = live ? (g.warning ? 0.32 : g.strength) : 0
+    const want = live ? Math.max(drift, g.warning ? 0.32 : g.strength) : drift
     this.streak += (want - this.streak) * ease(g.warning ? 3 : 7, dt)
-    const sp = (g.warning ? 9 : 24) * dt
+    const sp = (own ? 7 : g.warning ? 9 : 24) * dt
     for (const f of [this.streaks, this.sheets]) {
       f.dir.set(gx, 0.02, gz)
       f.scroll.x += gx * sp
       f.scroll.z += gz * sp
     }
-    this.streaks.alpha(this.streak * 0.8)
-    this.sheets.alpha(Math.max(0, this.streak - 0.3) * 0.6)
+    this.streaks.alpha(this.streak * (own ? 0.35 : 0.8))
+    this.sheets.alpha(Math.max(0, this.streak - (own ? 0.05 : 0.3)) * (own ? 0.35 : 0.6))
     if (live && g.warning && !this.wasWarning) {
       for (let i = 0; i < 54; i++) {
         const row = Math.random(), side = (Math.random() - 0.5) * 62, back = -36 - row * 9
         const x = focus.x + gx * back - gz * side, z = focus.z + gz * back + gx * side
-        const b = 0.8 + Math.random() * 0.4
-        s.fx.spawn(PUFF, x, groundHeight(x, z, s.seed) + Math.random() ** 1.6 * 6, z, gx * 24, 0, gz * 24, 3.4, 3, 6.5, 0.8 * b, 0.4 * b, 0.14 * b, 0.8, 0, 0)
+        const b = 0.8 + Math.random() * 0.4, [dr, dg, db] = s.look.dust
+        s.fx.spawn(PUFF, x, groundHeight(x, z, s.seed) + Math.random() ** 1.6 * 6, z, gx * 24, 0, gz * 24, 3.4, 3, 6.5, dr * 1.28 * b, dg * 1.45 * b, db * 1.6 * b, 0.8, 0, 0)
       }
     }
     this.wasWarning = g.warning
+
+    // Ash smoking off the dune crests: look for ground that falls away downwind.
+    if (drift > 0 && near > 0.5) {
+      const wx = Math.sin(this.grain), wz = -Math.cos(this.grain), [r, gg, b] = s.look.dust
+      for (this.crest += dt * 210; this.crest > 1; this.crest--) {
+        const a = Math.random() * 6.283, d = 5 + Math.sqrt(Math.random()) * 44, x = focus.x + Math.cos(a) * d, z = focus.z + Math.sin(a) * d
+        const y = groundHeight(x, z, s.seed)
+        if (y - groundHeight(x + wx * 1.6, z + wz * 1.6, s.seed) < 0.5 || y - groundHeight(x - wx * 1.6, z - wz * 1.6, s.seed) < -0.12) continue
+        const k = 5 + Math.random() * 3
+        if (Math.random() < 0.7) s.fx.spawn(PUFF, x, y + 0.25, z, wx * k, 0.7, wz * k, 2.1, 0.35, 2.2, r * 1.25, gg * 1.25, b * 1.25, 0.42, 0, 0.35)
+        else s.fx.spawn(SPARK, x, y + 0.15, z, wx * k * 1.5, 0.5, wz * k * 1.5, 1.1, 0.014, 0.01, r * 1.6, gg * 1.6, b * 1.6, 0.6, 0.4, 0.3)
+      }
+    }
 
     // Falling through the deck: cloud, then acid rain that boils off halfway down, then murk.
     const air = s.mode === 'descent' || s.mode === 'ascent' ? 1 : 0

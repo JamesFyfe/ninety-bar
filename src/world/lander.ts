@@ -12,6 +12,9 @@ import { CHIP, PUFF } from './particles'
 import type { Stage } from './stage'
 
 const LAMP: [number, number, number] = [0, 5.1, -1.5]
+const RAMP_HALF = 1.05
+/** Height of the lowered ramp's deck over the pad at (across, out) in the lander's own frame, or 0 beside it. */
+export const rampDeck = (across: number, out: number) => Math.abs(across) < RAMP_HALF + 0.4 && out > 1.6 ? clamp(1.1 - (out - 1.82) * 0.458, 0, 0.75) : 0
 const TIES = 10, BAG_FOOT = 5.6
 const v = new Vector3(), v2 = new Vector3(), q = new Quaternion(), q2 = new Quaternion(), m = new Matrix4(), one = new Vector3(1, 1, 1), Y = new Vector3(0, 1, 0), X = new Vector3(1, 0, 0)
 
@@ -82,14 +85,14 @@ export class Lander {
     add(merge([...legs, ...bands, at(new TorusGeometry(2.02, 0.05, 8, 10), [0, 1.62, 0], [Math.PI / 2, 0, Math.PI / 10]), at(new TorusGeometry(1.36, 0.06, 8, 40), [0, 2.38, 0], [Math.PI / 2, 0, 0])]), bronze)
     add(merge([
       ...feet, at(new CylinderGeometry(1.2, 0.75, 0.3, 20), [0, 0.82, 0]),
-      box(1.5, 0.86, 0.3, [0, 1.46, 1.92], [-0.05, 0, 0]), // bay mouth above the ramp
+      box(1.9, 0.86, 0.3, [0, 1.46, 1.92], [-0.05, 0, 0]), // bay mouth above the ramp
       rod([0, 1.9, -1.55], [0, 5.0, -1.5], 0.07, 0.035), rod([0.5, 2.0, -1.4], [0, 3.3, -1.52], 0.025), rod([-0.5, 2.0, -1.4], [0, 3.3, -1.52], 0.025),
       at(new CylinderGeometry(0.2, 0.2, 0.05, 14), [0, 4.94, -1.5]), at(new CylinderGeometry(0.2, 0.2, 0.05, 14), [0, 5.27, -1.5]),
     ]), dark)
 
     // Ramp, hinged at the bay sill.
-    const slats = [box(1.56, 0.07, 2.3, [0, 0, 1.15]), box(0.1, 0.16, 2.3, [-0.78, 0.05, 1.15]), box(0.1, 0.16, 2.3, [0.78, 0.05, 1.15])]
-    for (let i = 0; i < 9; i++) slats.push(box(1.46, 0.045, 0.06, [0, 0.05, 0.15 + i * 0.25]))
+    const slats = [box(RAMP_HALF * 2, 0.07, 2.3, [0, 0, 1.15]), box(0.1, 0.16, 2.3, [-RAMP_HALF, 0.05, 1.15]), box(0.1, 0.16, 2.3, [RAMP_HALF, 0.05, 1.15])]
+    for (let i = 0; i < 9; i++) slats.push(box(RAMP_HALF * 2 - 0.1, 0.045, 0.06, [0, 0.05, 0.15 + i * 0.25]))
     add(merge(slats), bronze, this.ramp)
     this.ramp.position.set(0, 1.0, 1.82)
     this.root.add(this.ramp)
@@ -139,17 +142,18 @@ export class Lander {
   }
 
   event(e: GameEvent, s: Stage) {
+    const [dr, dg, db] = s.look.dust
     if (e.type === 'landed') {
       const n = e.hard ? 60 : 40
       for (let i = 0; i < n; i++) {
         const a = (i / n) * 6.283, sp = (e.hard ? 15 : 10) * (0.7 + Math.random() * 0.5)
-        s.fx.spawn(PUFF, Math.cos(a) * 2.6, 0.5, Math.sin(a) * 2.6, Math.cos(a) * sp, 0.8, Math.sin(a) * sp, 2.6, 0.8, 3.1, 0.62, 0.31, 0.11, 0.75, 0, 1.7)
+        s.fx.spawn(PUFF, Math.cos(a) * 2.6, 0.5, Math.sin(a) * 2.6, Math.cos(a) * sp, 0.8, Math.sin(a) * sp, 2.6, 0.8, 3.1, dr, dg, db, 0.75, 0, 1.7)
       }
       if (e.hard) s.fx.burst(CHIP, 30, 0, 0.6, 0, 9, 1.8, 0.1, 0.1, 0.07, 0.045, 0.03, 1, 8, 0.5)
       this.squashV = e.hard ? -5 : -2.6
       s.shake(e.hard ? 1 : 0.55)
     } else if (e.type === 'launch') {
-      for (let i = 0; i < 40; i++) { const a = (i / 40) * 6.283; s.fx.spawn(PUFF, Math.cos(a) * 2, 0.4, Math.sin(a) * 2, Math.cos(a) * 7, 0.7, Math.sin(a) * 7, 2.6, 0.7, 2.8, 0.62, 0.31, 0.11, 0.7, 0, 1.6) }
+      for (let i = 0; i < 40; i++) { const a = (i / 40) * 6.283; s.fx.spawn(PUFF, Math.cos(a) * 2, 0.4, Math.sin(a) * 2, Math.cos(a) * 7, 0.7, Math.sin(a) * 7, 2.6, 0.7, 2.8, dr, dg, db, 0.7, 0, 1.6) }
       s.shake(0.5)
     }
   }

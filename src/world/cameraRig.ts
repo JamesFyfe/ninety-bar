@@ -3,7 +3,7 @@ import { groundHeight } from '../game/terrain'
 import { clamp, ease, smooth, wrapAngle } from './geo'
 import type { Mode, Stage } from './stage'
 
-const pos = new Vector3(), look = new Vector3()
+const pos = new Vector3(), look = new Vector3(), v = new Vector3()
 
 const LANDER_CLEAR = 4.8 // the camera stays outside this radius of the lander where it can
 const MIN_BACK = 3.2
@@ -28,6 +28,7 @@ export class CameraRig {
   private y = 0
   private near = 0
   private room = 8
+  private swing = 0; private lift = 0; private awe = 0
   private mode: Mode | null = null
 
   update(s: Stage) {
@@ -38,10 +39,10 @@ export class CameraRig {
       this.blend = cut ? 1 : 0
       this.fromPos.copy(this.at)
       this.fromAim.copy(this.aim)
-      if (s.mode === 'surface') { this.yaw = run.rover.heading; this.y = groundHeight(run.rover.x, run.rover.z, s.seed); this.room = MIN_BACK }
+      if (s.mode === 'surface') { this.yaw = run.rover.heading; this.y = groundHeight(run.rover.x, run.rover.z, s.seed); this.room = MIN_BACK; this.swing = this.lift = this.awe = 0 }
       this.mode = s.mode
     }
-    this[s.mode](s)
+    if (s.mode !== 'station') this[s.mode](s)
     const floor = groundHeight(pos.x, pos.z, s.seed) + (s.mode === 'ascent' ? 0.7 : 1.1)
     if (pos.y < floor) pos.y = floor
 
@@ -66,26 +67,53 @@ export class CameraRig {
   }
 
   private surface(s: Stage) {
-    const r = s.run.rover, dt = s.dt
+    const { run, dt, seed, rover } = s, r = run.rover, x = rover.x, z = rover.z
     this.yaw += wrapAngle(r.heading - this.yaw) * ease(3.4, dt)
-    this.y += (groundHeight(r.x, r.z, s.seed) - this.y) * ease(5, dt)
-    const lost = s.run.phase === 'lost' ? smooth(0, 2.2, s.run.phaseTime) : 0
-    this.near += ((r.drilling || s.run.repair ? 1 : s.run.nearDeposit !== null ? 0.45 : 0) - this.near) * ease(2.2, dt)
-    // While working, slide in and to the drill side so the tool and the find are both in frame.
-    const yaw = this.yaw, fx = Math.sin(yaw), fz = -Math.cos(yaw)
-    const x = r.x, z = r.z
-    const free = 8 - this.near * 3.4 - lost * 1.6
-    // Pull in fast when the lander gets in the way, drift back out slowly.
-    const room = roomBehind(x, z, fx, fz, free)
+    const gy = groundHeight(x, z, seed)
+    this.y += (gy - this.y) * ease(5, dt)
+    const lost = run.phase === 'lost' ? smooth(0, 2.2, run.phaseTime) : 0
+    this.near += ((r.drilling || run.repair ? 1 : run.nearDeposit !== null ? 0.45 : 0) - this.near) * ease(2.2, dt)
+    // Step back and look up at the heart.
+    const h = run.heart, hd = h ? Math.hypot(h.x - x, h.z - z) : 99
+    this.awe += ((h && hd < 26 ? 1 - smooth(14, 26, hd) : 0) - this.awe) * ease(1.4, dt)
+    const near = this.near * (1 - this.awe)
+    const free = 8 - near * 3.4 - lost * 1.6 + this.awe * 2.5, tall = 4.7 - near * 1.6 - lost * 0.8 + this.awe * 0.3
+
+    // Where the ground behind climbs, a camera that only rises ends up looking straight down. So look for a place to
+    // stand: swing round the rover, and come closer, until the sight line is shallow again.
+    let best = 0, bestCost = Infinity, bestBack = free
+    for (let i = -5; i <= 5; i++) {
+      const o = i * 0.3, a = this.yaw + o, fx = Math.sin(a), fz = -Math.cos(a), reach = roomBehind(x, z, fx, fz, free)
+      for (let k = 0; k < 3; k++) {
+        const back = Math.max(MIN_BACK, reach * (1 - k * 0.24))
+        const cx = x - fx * back, cz = z - fz * back
+        const need = Math.max(gy + tall, groundHeight(cx, cz, seed) + 1.3, 2 * groundHeight((cx + x) / 2, (cz + z) / 2, seed) - gy + 0.7)
+        const steep = Math.max(0, Math.atan2(need - gy - 1.2, back) - 0.5)
+        const cost = steep * steep * 9 + o * o * 0.22 + k * 0.09 + Math.abs(o - this.swing) * 0.07 + (reach < free - 0.5 ? 0.04 * (free - reach) : 0)
+        if (cost < bestCost) { bestCost = cost; best = o; bestBack = back }
+      }
+    }
+    this.swing += (best - this.swing) * ease(1.7, dt)
+    const yaw = this.yaw + this.swing, fx = Math.sin(yaw), fz = -Math.cos(yaw)
+    // Pull in fast when something gets in the way, drift back out slowly.
+    const room = Math.min(roomBehind(x, z, fx, fz, free), bestBack)
     this.room += (room - this.room) * ease(room < this.room ? 9 : 2.5, dt)
     const back = Math.min(free, this.room), squeeze = free - back
-    const side = 1.3 + this.near * 3 + lost * 2
-    pos.set(x - fx * back - fz * side, this.y + 4.7 - this.near * 1.6 - lost * 0.8 + squeeze * 0.35, z - fz * back + fx * side)
+    // While working, slide in and to the drill side so the tool and the find are both in frame.
+    const side = (1.3 + near * 3 + lost * 2) * (1 - Math.min(1, Math.abs(this.swing) * 0.7))
+    pos.set(x - fx * back - fz * side, this.y + tall + squeeze * 0.12, z - fz * back + fx * side)
     // keep the line of sight over any rise between camera and rover
-    const mid = groundHeight((pos.x + x) / 2, (pos.z + z) / 2, s.seed) + 0.9, line = (pos.y + this.y + 1.2) / 2
+    const mid = groundHeight((pos.x + x) / 2, (pos.z + z) / 2, seed) + 0.9, line = (pos.y + this.y + 1.2) / 2
     if (line < mid) pos.y += (mid - line) * 2
-    const ahead = 3.4 * (1 - this.near * 0.5) * (1 - lost)
-    look.set(x + fx * ahead, this.y + 1.7, z + fz * ahead)
+    pos.y = Math.max(pos.y, groundHeight(pos.x, pos.z, seed) + 1.1)
+    // Aim ahead along the ground's own slope, never so far down that the horizon leaves the frame.
+    const ahead = 3.4 * (1 - near * 0.5) * (1 - lost), hx = Math.sin(this.yaw + this.swing * 0.6), hz = -Math.cos(this.yaw + this.swing * 0.6)
+    const rise = clamp(groundHeight(x + hx * 7, z + hz * 7, seed) - gy, -1.5, 5) * 0.3
+    look.set(x + hx * ahead, this.y + 1.7 + rise, z + hz * ahead)
+    if (this.awe > 0.01 && h && s.heart) { v.set(h.x, s.heart.group.position.y + 5, h.z); look.lerp(v, this.awe * 0.36) }
+    const flat = Math.hypot(look.x - pos.x, look.z - pos.z), least = pos.y - flat * 0.42 // 23 degrees down at most
+    this.lift += (Math.max(0, least - look.y) * (1 - near * 0.5) - this.lift) * ease(6, dt)
+    look.y += this.lift
   }
 
   private descent(s: Stage) {

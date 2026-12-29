@@ -68,9 +68,10 @@ export function rng(seed: number) {
 export function disposeTree(root: Object3D) {
   root.traverse((o) => {
     const m = o as Mesh
-    m.geometry?.dispose()
+    if (!m.geometry?.userData.shared) m.geometry?.dispose()
     const mats = (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) as Material[]
     for (const mat of mats) {
+      if (mat.userData.shared) continue
       for (const v of Object.values(mat)) if ((v as Texture | null)?.isTexture) (v as Texture).dispose()
       mat.dispose()
     }
@@ -81,6 +82,7 @@ export function disposeTree(root: Object3D) {
 
 export const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v))
 export const smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t) }
+export const lerp = (a: number, b: number, k: number) => a + (b - a) * k
 /** Frame-rate independent approach factor. */
 export const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
 export const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))

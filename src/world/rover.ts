@@ -1,13 +1,17 @@
 // The rover: a white pressure sphere slung on six wheels. Everything it suffers shows on the model.
 import {
-  CapsuleGeometry, Color, CylinderGeometry, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion,
+  CapsuleGeometry, CylinderGeometry, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion,
   SphereGeometry, SpotLight, TorusGeometry, Vector2, Vector3, ConeGeometry, ShaderMaterial, AdditiveBlending, DoubleSide,
 } from 'three'
 import { groundHeight } from '../game/terrain'
-import type { GameEvent, PartId, SampleKind } from '../game/types'
+import type { GameEvent, PartId, SampleKind, UpgradeId } from '../game/types'
+import { useApp } from '../runtime'
+import { CARGO } from './finds'
+import { NOISE } from './glsl'
 import { at, box, clamp, ease, merge, rod, smooth, wrapAngle } from './geo'
 import { fogUniforms } from './haze'
-import { NOISE } from './glsl'
+import { HEART_CLEAR } from './heart'
+import { rampDeck } from './lander'
 import { CHIP, PUFF, SPARK } from './particles'
 import type { Stage } from './stage'
 
@@ -17,11 +21,7 @@ const HUB_Y = 0.86 // chassis height above the wheel plane
 const ARM: [number, number, number] = [0.5, 0.98, -0.98]
 const L1 = 0.86, L2 = 0.8
 const SLOTS = 12
-
-const CARGO: Record<SampleKind, Color> = {
-  basalt: new Color(0.42, 0.13, 0.05), glass: new Color(0.3, 0.42, 0.08), frost: new Color(0.85, 0.85, 0.88), signal: new Color(1.6, 2.6, 4.2),
-  sulfide: new Color(0.7, 0.5, 0.1), zircon: new Color(0.8, 0.25, 0.12), ripple: new Color(0.5, 0.42, 0.3), recorder: new Color(1.2, 0.6, 0.2), keystone: new Color(1.6, 2.6, 4.2),
-}
+const KINDS = Object.keys(CARGO) as SampleKind[]
 
 /** Adds dents, scorching and heat glow, driven by shared uniforms, to a standard material. */
 function wear(mat: MeshStandardMaterial, u: Record<string, { value: number }>, o: { dent?: boolean; hot: number; rim?: number }) {
@@ -56,7 +56,10 @@ export class RoverModel {
   root = new Group()
   /** 0 = out on the surface, 1 = stowed in the lander */
   boarded = 0
-  private body = new Group()
+  body = new Group()
+  /** where it is drawn: the sim's position, eased off the lander's legs and the heart's foot */
+  x = 0; z = 0
+  get height() { return this.y }
   private wear = { uDamage: { value: 0 }, uHeat: { value: 0 } }
   private wheels: Group[] = []
   private spin = [0, 0, 0, 0, 0, 0]
@@ -76,10 +79,19 @@ export class RoverModel {
   private spot = new SpotLight(0xdff1ff, 0, 34, 0.52, 0.75, 1.1)
   private cones: ShaderMaterial
   private mast = new Group()
+  private whip = new Object3D()
+  private droop = 0; private droopV = 0
+  /** repair gestures, each eased 0..1 */
+  private g = { clamp: 0, bleed: 0, teeth: 0, tune: 0, timing: 0 }
+  private squeeze = 0; private lean = 0; private notch = 0; private lastAt = 0; private kick = 0; private dial = 0; private lastHits = 0
+  private collar = new Group()
+  private rings: Mesh[] = []
+  private ringMat = new MeshStandardMaterial({ color: '#000000', emissive: '#5fe6d8', transparent: true, opacity: 0, depthWrite: false })
+  private kits: [UpgradeId, number, Mesh][] = []
   private y = 0; private vy = 0; private pitch = 0; private roll = 0
   private lastHeading = 0; private turn = 0; private lastSpeed = 0; private accel = 0
   private first = true
-  private timers = { steam: 0, drip: 0, spark: 0, dust: 0, smoke: 0, drill: 0 }
+  private timers = { steam: 0, drip: 0, spark: 0, dust: 0, smoke: 0, drill: 0, static: 0 }
   private dead = 0
   private shownCargo = -1
 
@@ -145,11 +157,31 @@ export class RoverModel {
     eye.castShadow = false
     mesh(merge([-0.55, 0.12].map((x) => at(new CylinderGeometry(0.1, 0.07, 0.12, 18), [x, 0.88, -1.09], [-Math.PI / 2, 0, 0]))), this.lamps, this.body).castShadow = false
 
-    // Whip antenna.
-    this.mast.position.set(-0.38, C + 0.68, 0.38)
-    mesh(merge([rod([0, 0, 0], [0, 0.95, 0], 0.014, 0.006, 6)]), metal, this.mast)
-    mesh(merge([at(new SphereGeometry(0.04, 10, 8), [0, 0.97, 0])]), tealPlate, this.mast)
+    // Whip antenna, with a rung added for each antenna upgrade.
+    this.mast.position.set(-0.38, C + 0.66, 0.38)
+    mesh(merge([at(new CylinderGeometry(0.05, 0.065, 0.12, 12), [0, 0.03, 0]), rod([0, 0, 0], [0, 1.2, 0], 0.022, 0.01, 6)]), metal, this.mast)
+    mesh(merge([at(new SphereGeometry(0.05, 10, 8), [0, 1.22, 0])]), tealPlate, this.mast)
+    this.whip.position.y = 1.22
+    this.mast.add(this.whip)
     this.body.add(this.mast)
+    const kit = (id: UpgradeId, level: number, g: ReturnType<typeof merge>, m: MeshStandardMaterial, parent: Object3D = this.body) => this.kits.push([id, level, mesh(g, m, parent)])
+    for (let i = 0; i < 3; i++) kit('antenna', i + 1, merge([rod([-0.2 + i * 0.045, 0.95 - i * 0.17, 0], [0.2 - i * 0.045, 0.95 - i * 0.17, 0], 0.012, 0.012, 5), rod([0, 0.95 - i * 0.17, -0.1], [0, 0.95 - i * 0.17, 0.1], 0.01, 0.01, 5)]), metal, this.mast)
+    // Other upgrades that show: hull straps, coolant bottles, thicker springs.
+    for (let i = 0; i < 3; i++) kit('hull', i + 1, merge([at(new TorusGeometry(0.875, 0.028, 6, 48, 1.9), [0, C, 0], [0, Math.PI / 2 + (i - 1) * 0.5, 0.62], [1.03, 0.955, 1])]), metal)
+    for (let i = 0; i < 3; i++) kit('coolant', i + 1, merge([at(new CapsuleGeometry(0.075, 0.3, 4, 12), [-0.98, 1.27, 0.02 + i * 0.2], [0.25, 0, 0.35])]), tealPlate)
+    kit('suspension', 1, merge([-1, 1].flatMap((x) => [-0.75, 0.75].map((z) => at(new TorusGeometry(0.1, 0.022, 5, 14), [x * 0.72, 0.8, z], [Math.PI / 2, 0, 0])))), tealPlate)
+    kit('suspension', 3, merge([-1, 1].flatMap((x) => [-0.75, 0.75].map((z) => at(new TorusGeometry(0.1, 0.022, 5, 14), [x * 0.72, 0.88, z], [Math.PI / 2, 0, 0])))), tealPlate)
+
+    // Seal repair: a clamp ring that closes round the belt.
+    const jaws = []
+    for (let i = 0; i < 3; i++) { const a = i * 2.094 + Math.PI; jaws.push(box(0.2, 0.24, 0.14, [Math.sin(a) * 0.98, 0, Math.cos(a) * 1.02], [0, a, 0]), at(new CylinderGeometry(0.045, 0.045, 0.24, 8), [Math.sin(a) * 1.08, 0, Math.cos(a) * 1.12], [Math.PI / 2, 0, -a])) }
+    mesh(merge([at(new TorusGeometry(0.93, 0.045, 8, 48), [0, 0, 0], [Math.PI / 2, 0, 0], [1, 1.04, 1.6]), ...jaws]), metal, this.collar)
+    this.collar.position.set(0, C + 0.17, 0)
+    this.collar.visible = false
+    this.body.add(this.collar)
+    // Antenna repair: rings leaving the tip.
+    const wave = new TorusGeometry(1, 0.03, 6, 40)
+    for (let i = 0; i < 3; i++) { const o = new Mesh(wave, this.ringMat); o.visible = false; o.renderOrder = 6; this.whip.add(o); this.rings.push(o) }
 
     // Sample rack: sockets up to cargoMax, a coloured core per sample.
     const cellMat = std('#2a2d31', 0.6, 0.6)
@@ -249,6 +281,7 @@ export class RoverModel {
       this.socket(e.part, v)
       fx.burst(PUFF, 6, v.x, v.y, v.z, 1.5, 0.8, 0.12, 0.6, 0.8, 0.85, 0.85, 0.5)
     } else if (e.type === 'repairHit') {
+      this.kick = 1
       v.set(0, 1.4, 0).applyMatrix4(this.body.matrixWorld)
       fx.burst(SPARK, 12, v.x, v.y + 0.7, v.z, 4, 0.4, 0.015, 0.01, 4, 3.2, 1.8, 1, 6, 1)
     } else if (e.type === 'repairMiss') { s.shake(0.3); this.vy -= 0.6 }
@@ -273,6 +306,7 @@ export class RoverModel {
     if (p === 'seal') out.set(0.55, 1.95, -0.3)
     else if (p === 'cooler') out.set(-0.3, 1.9, 0.85)
     else if (p === 'motor') out.set(1.0, 0.75, 0.05)
+    else if (p === 'antenna') return this.whip.getWorldPosition(out)
     else return this.tip.getWorldPosition(out)
     return out.applyMatrix4(this.body.matrixWorld)
   }
@@ -282,6 +316,20 @@ export class RoverModel {
     const show = s.mode === 'show'
     let x = r.x, z = r.z, h = r.heading, speed = r.speed
     if (show) { x = s.rampX * 6.2 - s.rampZ * 1.2; z = s.rampZ * 6.2 + s.rampX * 1.2; h = Math.atan2(s.rampX, -s.rampZ) + 0.55; speed = 0 }
+    if (!show) {
+      const out = Math.hypot(x, z)
+      if (out < 6.6 && out > 0.01) {
+        const ramp = smooth(0.86, 0.97, (x * s.rampX + z * s.rampZ) / out), least = 4 - ramp * 0.9
+        const k = (least + (out / 6.6) ** 2 * (6.6 - least)) / out
+        x *= k; z *= k
+      }
+      const hrt = s.heart && run.heart
+      if (hrt) {
+        const dx = x - hrt.x, dz = z - hrt.z, d = Math.hypot(dx, dz)
+        if (d < 6.5 && d > 0.01) { const k = (HEART_CLEAR + (d / 6.5) ** 2 * (6.5 - HEART_CLEAR)) / d; x = hrt.x + dx * k; z = hrt.z + dz * k }
+      }
+    }
+    this.x = x; this.z = z
     // Rolls out of (or into) the lander in half a second while the sim is already live.
     const want = s.mode === 'descent' ? 1 : s.mode === 'ascent' ? 1 : 0
     this.boarded = show ? 0 : want ? (s.mode === 'descent' ? 1 : Math.min(1, this.boarded + dt / 0.7)) : Math.max(0, this.boarded - dt / 0.45)
@@ -305,7 +353,9 @@ export class RoverModel {
     let sum = 0, fr = 0, side = 0
     for (let i = 0; i < 6; i++) {
       const lx = i % 2 ? WX : -WX, lz = WZ[i >> 1]
-      const gy = groundHeight(x + lx * cos - lz * sin, z + lx * sin + lz * cos, s.seed)
+      const wx = x + lx * cos - lz * sin, wz = z + lx * sin + lz * cos
+      // it can climb the ramp instead of sinking into it
+      const gy = groundHeight(wx, wz, s.seed) + (show ? 0 : rampDeck(wx * s.rampZ - wz * s.rampX, wx * s.rampX + wz * s.rampZ))
       this.hubY[i] = gy
       sum += gy / 6
       fr -= (gy * Math.sign(lz) * (i >> 1 === 1 ? 0 : 1)) / 4
@@ -322,8 +372,9 @@ export class RoverModel {
 
     this.dead = run.phase === 'lost' && !show ? Math.min(1, this.dead + dt * 1.4) : 0
     const buzz = r.drilling && !show && !s.reduced ? Math.sin(s.time * 71) * 0.008 : 0
-    this.body.position.set(0, this.y - this.dead * 0.26 + buzz, 0)
-    this.body.rotation.set(this.pitch + this.dead * 0.07, 0, this.roll + this.dead * 0.13)
+    this.gestures(s, show)
+    this.body.position.set(0, this.y - this.dead * 0.26 + buzz - this.squeeze * 0.05, 0)
+    this.body.rotation.set(this.pitch + this.dead * 0.07 - this.kick * this.g.timing * 0.06, 0, this.roll + this.dead * 0.13 + this.lean * 0.16)
     if (run.lossCause === 'crushed') this.body.scale.set(1 + this.dead * 0.04, 1 - this.dead * 0.2, 1)
     else this.body.scale.set(1, 1, 1)
 
@@ -333,6 +384,7 @@ export class RoverModel {
       w.position.y = this.hubY[i] + WR + lift
       w.rotation.y = -this.turn * 0.22 * (row === 0 ? 1 : row === 2 ? -1 : 0)
       const jam = motor && i === 3 ? 0.08 : 1
+      if (i === 3) this.spin[i] -= this.kick * this.g.timing * dt * 14
       this.spin[i] -= ((speed - this.turn * lx * 0.8) / WR) * dt * jam
       w.children[0].rotation.x = this.spin[i]
       w.rotation.z = this.dead * (right ? -0.22 : 0.18)
@@ -357,12 +409,59 @@ export class RoverModel {
     this.spot.intensity = show ? 40 : 75 * power * (1 - b)
     this.cones.uniforms.uPower.value = power
     const sway = Math.sin(s.time * 3) * 0.03
-    this.mast.rotation.set(clamp(this.accel * 0.03 + s.gust * 0.6 * Math.cos(run.gust.angle - h), -0.9, 0.9) * -1, 0, -s.gust * 0.6 * Math.sin(run.gust.angle - h) + this.turn * 0.08 + sway)
+    // A dead antenna hangs off its foot and swings; a good one whips.
+    const down = run.parts.antenna.broken && !show ? 1 - this.g.tune * 0.85 : 0
+    this.droopV += ((down - this.droop) * 60 - this.droopV * 5 - this.accel * down * 0.6) * dt
+    this.droop += this.droopV * dt
+    const twitch = down > 0.5 && !s.reduced && Math.sin(s.time * 9) + Math.sin(s.time * 23.7) > 1.6 ? 0.12 : 0
+    this.mast.rotation.set(clamp(this.accel * 0.03 + s.gust * 0.6 * Math.cos(run.gust.angle - h), -0.9, 0.9) * -1 + this.droop * 0.75, 0, -s.gust * 0.6 * Math.sin(run.gust.angle - h) + this.turn * 0.08 + sway + this.droop * 1.75 + twitch + this.g.tune * this.dial * 0.45)
+    const { upgrades } = useApp.getState().meta
+    for (const [id, level, o] of this.kits) o.visible = (upgrades[id] ?? 0) >= level
 
     this.arm(s, show)
     this.rack(s, show)
     this.root.updateMatrixWorld(true)
     if (!show && this.boarded === 0) this.emit(s)
+  }
+
+  /** One small thing the rover does with itself for each repair. */
+  private gestures(s: Stage, show: boolean) {
+    const { dt } = s, rep = show || s.run.phase !== 'surface' ? null : s.run.repair, g = this.g, k = ease(8, dt)
+    g.clamp += ((rep?.kind === 'clamp' ? 1 : 0) - g.clamp) * k
+    g.bleed += ((rep?.kind === 'bleed' ? 1 : 0) - g.bleed) * k
+    g.teeth += ((rep?.kind === 'teeth' ? 1 : 0) - g.teeth) * k
+    g.tune += ((rep?.kind === 'tune' ? 1 : 0) - g.tune) * k
+    g.timing += ((rep?.kind === 'timing' ? 1 : 0) - g.timing) * k
+    this.kick *= 1 - ease(4, dt)
+    // seal: the ring closes as pressure builds, and the whole sphere is squeezed with it
+    this.squeeze += ((rep?.kind === 'clamp' ? rep.pressure : 0) - this.squeeze) * ease(18, dt)
+    this.collar.visible = g.clamp > 0.03
+    if (this.collar.visible) {
+      this.collar.scale.setScalar(1 + (1 - g.clamp) * 0.5 + 0.17 * (1 - this.squeeze))
+      this.collar.rotation.y += (((rep?.kind === 'clamp' ? rep.hits : 0) * 0.7) - this.collar.rotation.y) * k
+    }
+    // cooler: it rocks from side to side to walk the bubble out
+    this.lean += ((rep?.kind === 'bleed' ? clamp(rep.bubble, -1, 1) * -1 : 0) - this.lean) * ease(7, dt)
+    // drill: one jerk of the bit per tooth
+    if (rep?.kind === 'teeth') { if (rep.at !== this.lastAt) { this.notch += 1.26; this.lastAt = rep.at } } else this.lastAt = 0
+    // antenna: the mast stands up and searches, sending rings that sharpen as the wave is found
+    if (rep?.kind === 'tune') this.dial += (clamp(rep.dial, -1, 1) - this.dial) * ease(8, dt)
+    this.ringMat.opacity = g.tune
+    this.ringMat.emissiveIntensity = 0.7 + (rep?.kind === 'tune' ? rep.match : 0) * 4.5
+    for (let i = 0; i < this.rings.length; i++) {
+      const o = this.rings[i], t = (s.time * 0.8 + i / 3) % 1
+      o.visible = g.tune > 0.04
+      if (!o.visible) continue
+      o.scale.setScalar(0.08 + t * 0.85)
+      o.scale.z = 0.08 + (1 - t) * 0.9
+      o.rotation.set(0, 0, 0)
+      o.position.y = t * 0.5
+      o.rotation.x = Math.PI / 2
+    }
+    // motor: a push on the jammed wheel at each strike
+    const hits = rep && 'hits' in rep ? rep.hits : 0
+    if (hits > this.lastHits) this.kick = 1
+    this.lastHits = hits
   }
 
   private arm(s: Stage, show: boolean) {
@@ -381,17 +480,21 @@ export class RoverModel {
       tl = clamp(Math.hypot(flat, v.y), 0.5, L1 + L2 - 0.02)
       tp = Math.atan2(clamp(v.y, -0.7, 0.8), flat)
     }
+    // Setting the teeth: hold the bit up in front of the eye.
+    const teeth = this.g.teeth
+    if (teeth > 0.01) { ty = -0.35; tp = 0.42; tl = 1.05 }
     const a = Math.acos(clamp((L1 * L1 + tl * tl - L2 * L2) / (2 * L1 * tl), -1, 1))
     const c = Math.acos(clamp((L1 * L1 + L2 * L2 - tl * tl) / (2 * L1 * L2), -1, 1))
-    const k = this.deploy, broken = run.parts.drill.broken && !show
+    const k = Math.max(this.deploy, teeth), broken = run.parts.drill.broken && !show
     // Stowed: folded back along the right-hand side.
     this.yaw.rotation.y = -2.75 * (1 - k) + ty * k
     const up = 0.38 * (1 - k) + (tp + a) * k - (broken ? 0.18 : 0)
     const el = -2.75 * (1 - k) + (c - Math.PI) * k
     this.upper.rotation.x = up
     this.fore.rotation.x = el
-    this.wrist.rotation.x = (1.2 * (1 - k)) + (-(up + el) + 0.25) * k
-    this.bit.rotation.z = broken ? 0.75 : 0
+    this.wrist.rotation.x = (1.2 * (1 - k)) + (-(up + el) + 0.25 + teeth * 1.25) * k
+    this.bit.rotation.z = broken ? 0.75 * (1 - teeth) : 0
+    if (teeth > 0.01) this.bit.rotation.y += (this.notch - this.bit.rotation.y) * ease(16, dt)
     if (on && !broken) this.bit.rotation.y -= dt * 26
   }
 
@@ -399,7 +502,7 @@ export class RoverModel {
     const n = show ? 0 : Math.min(SLOTS, s.run.cargo.length)
     this.cells.count = Math.min(SLOTS, s.run.cargoMax)
     let key = n
-    for (let i = 0; i < n; i++) key = key * 5 + (s.run.cargo[i] === 'basalt' ? 1 : s.run.cargo[i] === 'glass' ? 2 : s.run.cargo[i] === 'frost' ? 3 : 4)
+    for (let i = 0; i < n; i++) key = (key * 31 + KINDS.indexOf(s.run.cargo[i]) + 1) % 1e12
     if (key === this.shownCargo) return
     this.shownCargo = key
     this.cargo.count = n
@@ -433,6 +536,13 @@ export class RoverModel {
       fx.spawn(SPARK, v.x, v.y, v.z, rx * 3 + (Math.random() - 0.5) * 4, 1 + Math.random() * 3.5, rz * 3 + (Math.random() - 0.5) * 4, 0.45, 0.022, 0.01, 6, 2.6, 0.6, 1, 10, 0.8)
       if (Math.random() < 0.35) fx.spawn(PUFF, v.x, v.y, v.z, rx * 0.4, 1.3, rz * 0.4, 1.6, 0.15, 0.9, 0.05, 0.035, 0.03, 0.7, 0, 0.8)
     }
+    if (p.antenna.broken) for (t.static += dt * 13; t.static > 1; t.static--) {
+      if (Math.sin(s.time * 9) + Math.sin(s.time * 23.7) < 0.2) continue // comes in crackles
+      this.whip.getWorldPosition(v)
+      fx.burst(SPARK, 3, v.x, v.y, v.z, 3, 0.28, 0.02, 0.008, 2.4, 4.6, 7, 1, 2, 1.5)
+      this.mast.getWorldPosition(v)
+      fx.spawn(SPARK, v.x, v.y, v.z, (Math.random() - 0.5) * 4, 2 + Math.random() * 2, (Math.random() - 0.5) * 4, 0.3, 0.018, 0.008, 2.4, 4.6, 7, 1, 8, 1)
+    }
     if (p.drill.broken) for (t.drill += dt * 5; t.drill > 1; t.drill--) {
       this.socket('drill', v)
       if (Math.random() < 0.5) fx.burst(SPARK, 4, v.x, v.y, v.z, 2.5, 0.35, 0.016, 0.01, 5, 2.6, 0.8, 1, 9, 1)
@@ -448,9 +558,9 @@ export class RoverModel {
     }
     // Wheels raise slow dust; the fluid air holds it.
     if (Math.abs(r.speed) > 1) for (t.dust += dt * Math.abs(r.speed) * 2.6; t.dust > 1; t.dust--) {
-      const i = (Math.random() * 2) | 0
+      const i = (Math.random() * 2) | 0, d = s.look.dust
       this.wheels[4 + i].getWorldPosition(v)
-      fx.spawn(PUFF, v.x, v.y - 0.25, v.z, (Math.random() - 0.5) * 0.8, 0.35, (Math.random() - 0.5) * 0.8, 2, 0.25, 1.15, 0.5, 0.24, 0.085, 0.42, 0, 1)
+      fx.spawn(PUFF, v.x, v.y - 0.25, v.z, (Math.random() - 0.5) * 0.8, 0.35, (Math.random() - 0.5) * 0.8, 2, 0.25, 1.15, d[0] * 0.85, d[1] * 0.92, d[2], 0.42, 0, 1)
     }
     const hot = this.wear.uHeat.value + this.dead
     if (hot > 0.25) for (t.smoke += dt * hot * 16; t.smoke > 1; t.smoke--) {

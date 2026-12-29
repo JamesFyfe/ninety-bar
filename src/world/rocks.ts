@@ -3,6 +3,8 @@
 import { Color, Group, IcosahedronGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Vector3, type BufferGeometry } from 'three'
 import { groundHeight, WORLD_RADIUS } from '../game/terrain'
 import { drawnHeight } from './ground'
+import { regionOf } from '../game/regions'
+import { LOOKS } from './look'
 import type { GameState } from '../game/types'
 import { rng } from './geo'
 import type { Stage } from './stage'
@@ -28,7 +30,8 @@ export class Rocks {
   private push = { value: new Vector3() }
 
   constructor(run: GameState) {
-    const rnd = rng(run.seed)
+    const rnd = rng(run.seed), region = regionOf(run.seed), [cr, cg, cb] = LOOKS[region].rock
+    const share = region === 'dunes' ? 0.22 : region === 'highlands' ? 1 : 0.85
     this.mat.onBeforeCompile = (sh) => {
       sh.uniforms.uPush = this.push
       sh.vertexShader = sh.vertexShader
@@ -61,7 +64,8 @@ export class Rocks {
       [rock(2, 0.3, 9), 520, (r) => { const s = 0.12 + r * r * 0.7; return [s * 1.2, s * 0.7, s] }],
       [rock(5, 0.16, 6), 260, (r) => { const s = 0.5 + r * 1.3; return [s, s * 0.55, s * 0.8] }], // slabs
     ]
-    for (const [g, n, size] of kinds) {
+    for (const [g, full, size] of kinds) {
+      const n = Math.floor(full * share)
       const im = new InstancedMesh(g, this.mat, n)
       let i = 0
       for (let tries = 0; i < n && tries < n * 6; tries++) {
@@ -73,7 +77,7 @@ export class Rocks {
         q.setFromUnitVectors(up, e).multiply(new Quaternion().setFromAxisAngle(up, rnd() * 6.283))
         im.setMatrixAt(i, m.compose(p.set(x, groundHeight(x, z, run.seed) - s[1] * 0.12, z), q, sc.set(...s)))
         const b = 0.7 + rnd() * 0.7
-        im.setColorAt(i++, c.setRGB(0.034 * b, 0.022 * b, 0.0165 * b))
+        im.setColorAt(i++, c.setRGB(cr * b, cg * b, cb * b))
       }
       im.count = i
       im.castShadow = im.receiveShadow = true
@@ -89,7 +93,7 @@ export class Rocks {
       q.setFromUnitVectors(up, e).multiply(new Quaternion().setFromAxisAngle(up, rnd() * 6.283))
       rim.setMatrixAt(i, m.compose(p.set(x, drawnHeight(x, z, run.seed) + s * 0.1, z), q, sc.set(s * 0.7, s * 1.5, s)))
       const b = 0.6 + rnd() * 0.5
-      rim.setColorAt(i, c.setRGB(0.034 * b, 0.022 * b, 0.016 * b))
+      rim.setColorAt(i, c.setRGB(cr * b, cg * b, cb * b))
     }
     rim.frustumCulled = false
     this.group.add(rim)

@@ -29,7 +29,7 @@ export function Post() {
   const reduced = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, [])
   useFrame(() => {
     const hot = useApp.getState().screen === 'playing' ? Math.max(0, live.run.heat - 40) / 60 : 0
-    air.uniforms.get('uShimmer')!.value = reduced ? 0 : 1 + hot * 2
+    air.uniforms.get('uShimmer')!.value = reduced || useApp.getState().screen === 'station' ? 0 : 1 + hot * 2
   })
   return (
     <EffectComposer multisampling={4}>

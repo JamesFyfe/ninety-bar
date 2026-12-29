@@ -1,109 +1,82 @@
-// Four finds, four silhouettes. Pieces carry an id; the shader breaks them off as drilling advances.
+// Everything lying about to be picked up: rocks, glints, story finds and the run's one odd thing.
+// Follows run.deposits as it changes, because a glint can appear in the middle of a run.
 import {
   Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, TorusGeometry, Vector3,
   type BufferGeometry,
 } from 'three'
 import { groundHeight } from '../game/terrain'
-import type { Deposit, GameState, SampleKind } from '../game/types'
-import { at, clamp, ease, mergePieces, rng } from './geo'
+import type { Curio, Deposit, GameState } from '../game/types'
+import { curioModel } from './curios'
+import { DEBRIS, rockMaterial, rockShape, type RockKind } from './finds'
+import { at, box, clamp, disposeTree, ease, merge, rng, rod, smooth } from './geo'
 import { Glow } from './glow'
-import { CHIP, PUFF } from './particles'
+import { grownMaterial, grownUniforms, keystoneShape, mouth, type GrownUniforms } from './grown'
+import type { Kit } from './kit'
+import { CHIP, PUFF, SPARK } from './particles'
 import type { Stage } from './stage'
 
-function shape(kind: SampleKind, r: () => number): BufferGeometry {
-  const parts: BufferGeometry[] = []
-  if (kind === 'basalt') {
-    // stepped organ-pipe columns
-    for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
-      const x = (i + (j & 1) * 0.5) * 0.47, z = j * 0.41, d = Math.hypot(x, z)
-      if (d > 1.15) continue
-      const h = Math.max(0.2, 1.35 - d * 0.75 + (r() - 0.5) * 0.55 + x * 0.3)
-      parts.push(at(new CylinderGeometry(0.255, 0.27, h + 0.5, 6), [x, h / 2 - 0.25, z], [(r() - 0.5) * 0.05 + z * 0.1, 0, -x * 0.1]))
-    }
-  } else if (kind === 'glass') {
-    // thick broken wedges with raked tops, a few tall, the rest snapped short
-    for (let i = 0; i < 15; i++) {
-      const k = i / 15, a = i * 2.4 + r() * 0.6, d = k * 0.95, h = i < 4 ? 2.3 - i * 0.32 : 0.45 + r() * 0.75, w = i < 4 ? 0.34 - i * 0.03 : 0.15 + r() * 0.13
-      const g = new CylinderGeometry(w * 0.72, w, h, i % 3 === 0 ? 4 : 3, 1).toNonIndexed(), p = g.attributes.position
-      const rake = 1.1 + r() * 1.3
-      for (let j = 0; j < p.count; j++) if (p.getY(j) > 0) p.setY(j, p.getY(j) + p.getX(j) * rake)
-      g.computeVertexNormals()
-      g.scale(1, 1, 0.62)
-      g.translate(0, h / 2 - 0.25, 0)
-      g.rotateY(r() * 6.28)
-      g.applyQuaternion(new Quaternion().setFromAxisAngle(new Vector3(Math.cos(a), 0, -Math.sin(a)), (i < 4 ? 0.12 : 0.3) + r() * 0.35))
-      parts.push(at(g, [Math.sin(a) * d, 0, Math.cos(a) * d]))
-    }
-  } else if (kind === 'frost') {
-    // a rosette of thin metal plates grown edge-on, low and wide like a desert rose
-    for (let i = 0; i < 46; i++) {
-      const k = i / 46, a = i * 2.39996, d = 0.05 + Math.sqrt(k) * 1.2, w = 0.5 - k * 0.2 + r() * 0.14
-      const g = new CylinderGeometry(w, w * 0.86, 0.045, 7)
-      g.scale(1, 1, 0.8 + r() * 0.3)
-      g.rotateX(Math.PI / 2 - 0.15 - k * 0.75 + (r() - 0.5) * 0.5)
-      g.rotateZ((r() - 0.5) * 0.9)
-      parts.push(at(g, [Math.sin(a) * d, 0.42 - k * 0.32, Math.cos(a) * d], [0, a + (r() - 0.5) * 1.2, 0]))
-    }
-  }
-  return mergePieces(parts, r)
+interface Item {
+  d: Deposit; root: Group; prog: { value: number }; hot: { value: number }; gone: boolean; cooled: number
+  glow?: Glow; tick?: (it: Item, s: Stage) => void
 }
+const END_TILT = mouth.turn - Math.PI / 2
+const GLINT_LIFE = 25 // seconds a glint lasts, for the fade only
+const n = new Vector3(), up = new Vector3(0, 1, 0), q = new Quaternion()
 
-const DEBRIS: Record<SampleKind, [number, number, number]> = { basalt: [0.11, 0.05, 0.03], glass: [0.12, 0.15, 0.05], frost: [0.6, 0.6, 0.62], signal: [0.25, 0.32, 0.4], sulfide: [0.4, 0.3, 0.08], zircon: [0.5, 0.2, 0.1], ripple: [0.35, 0.3, 0.25], recorder: [0.3, 0.3, 0.3], keystone: [0.25, 0.32, 0.4] }
-
-function material(kind: SampleKind, prog: { value: number }) {
-  const m = new MeshStandardMaterial({ side: DoubleSide })
-  if (kind === 'basalt') { m.color.set('#3b2117'); m.roughness = 0.85; m.flatShading = true }
-  if (kind === 'glass') { m.color.set('#141a10'); m.roughness = 0.05; m.metalness = 0.6; m.flatShading = true; m.envMapIntensity = 1.7 }
-  if (kind === 'frost') { m.color.set('#dfe5ee'); m.roughness = 0.28; m.metalness = 0.8; m.envMapIntensity = 1.35; m.flatShading = true }
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uProg = prog
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aPiece; uniform float uProg; varying vec3 vP; varying float vId;')
-      .replace('#include <begin_vertex>', `
-        float gone = smoothstep(aPiece.w * .8, aPiece.w * .8 + .2, uProg);
-        vec2 outw = normalize(aPiece.xz + 1e-3);
-        vec3 transformed = mix(position, aPiece.xyz + (position - aPiece.xyz) * .55, gone);
-        transformed.xz += outw * (gone * .45 + uProg * .08);
-        transformed.y -= gone * (aPiece.y + .35);
-        vP = position; vId = aPiece.w;`)
-    const tint = kind === 'basalt'
-      ? 'diffuseColor.rgb *= .7 + .6 * vId; if (vTop > .8) diffuseColor.rgb = mix(vec3(.30, .125, .045), vec3(.44, .23, .07), vId);'
-      : kind === 'glass' ? 'diffuseColor.rgb *= .5 + vId;'
-        : 'diffuseColor.rgb *= (.35 + .65 * smoothstep(-.05, .75, vP.y)) * (.75 + .4 * vId);'
-    const glow = kind === 'glass' ? 'totalEmissiveRadiance += vec3(.36, .27, .03) * pow(clamp(1. - abs(dot(normal, normalize(vViewPosition))), 0., 1.), 2.) * smoothstep(-.1, 1.2, vP.y) * .9;' : ''
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vP; varying float vId;')
-      .replace('#include <color_fragment>', `float vTop = normalize(cross(dFdx(vP), dFdy(vP))).y; vTop = abs(vTop);\n${tint}\ndiffuseColor.rgb *= mix(.35, 1., smoothstep(-.1, .5, vP.y));`)
-      .replace('#include <emissivemap_fragment>', glow)
-  }
-  m.customProgramCacheKey = () => `deposit-${kind}`
-  return m
+function seat(o: Group, x: number, z: number, seed: number, turn: number, follow = 1) {
+  const e = 0.9
+  n.set(groundHeight(x - e, z, seed) - groundHeight(x + e, z, seed), 2 * e, groundHeight(x, z - e, seed) - groundHeight(x, z + e, seed)).normalize().lerp(up, 1 - follow).normalize()
+  o.position.set(x, groundHeight(x, z, seed), z)
+  o.quaternion.setFromUnitVectors(up, n).multiply(q.setFromAxisAngle(up, turn))
 }
-
-interface Item { d: Deposit; root: Group; prog: { value: number }; gone: boolean; glow?: Glow; slit?: MeshStandardMaterial; shell?: Group }
 
 export class Deposits {
   group = new Group()
   private items: Item[] = []
+  private byId = new Map<number, Item>()
+  private time = { value: 0 }
+  private curio: { c: Curio; root: Group; glow: Glow; gone: boolean } | null = null
 
-  constructor(run: GameState) {
-    const geos = new Map<SampleKind, BufferGeometry>(), n = new Vector3(), up = new Vector3(0, 1, 0)
-    for (const d of run.deposits) {
-      const root = new Group(), prog = { value: 0 }, item: Item = { d, root, prog, gone: false }
-      const y = groundHeight(d.x, d.z, run.seed), e = 0.9
-      n.set(groundHeight(d.x - e, d.z, run.seed) - groundHeight(d.x + e, d.z, run.seed), 2 * e, groundHeight(d.x, d.z - e, run.seed) - groundHeight(d.x, d.z + e, run.seed)).normalize()
-      root.position.set(d.x, y, d.z)
-      root.quaternion.setFromUnitVectors(up, n).multiply(new Quaternion().setFromAxisAngle(up, d.id * 2.1))
-      if (d.kind === 'signal') this.signal(item)
-      else {
-        if (!geos.has(d.kind)) geos.set(d.kind, shape(d.kind, rng(d.kind.length * 97)))
-        const m = new Mesh(geos.get(d.kind), material(d.kind, prog))
-        m.castShadow = true
-        root.add(m)
+  constructor(private run: GameState, private kit: Kit) { this.sync(run) }
+
+  private sync(run: GameState) {
+    for (const d of run.deposits) if (!this.byId.has(d.id)) this.add(d)
+    if (run.curio && this.curio?.c.id !== run.curio.id) this.addCurio(run.curio)
+  }
+
+  add(d: Deposit) {
+    const root = new Group(), it: Item = { d, root, prog: { value: 0 }, hot: { value: 0 }, gone: d.taken, cooled: 0 }
+    seat(root, d.x, d.z, this.run.seed, d.id * 2.1, d.kind === 'keystone' ? 0.4 : 1)
+    if (d.kind === 'signal') this.signal(it)
+    else if (d.kind === 'recorder') this.recorder(it)
+    else if (d.kind === 'keystone') this.keystone(it)
+    else {
+      const kind: RockKind = d.kind
+      const m = new Mesh(this.kit.geometry(kind, () => rockShape(kind, rng(kind.length * 97))), rockMaterial(kind, it.prog, it.hot, this.time))
+      m.castShadow = true
+      root.add(m)
+      if (d.expires !== null) {
+        it.glow = new Glow('#ff7a1e', 3.6, 3.2, 0.25, 24)
+        it.glow.group.position.y = 0.9
+        root.add(it.glow.group)
       }
-      this.group.add(root)
-      this.items.push(item)
     }
+    this.group.add(root)
+    this.items.push(it)
+    this.byId.set(d.id, it)
+    return it
+  }
+
+  addCurio(c: Curio) {
+    if (this.curio) { this.group.remove(this.curio.root); disposeTree(this.curio.root) }
+    const root = new Group()
+    seat(root, c.x, c.z, this.run.seed, 0.6 + (c.x + c.z) * 3)
+    root.add(curioModel(c.id))
+    const glow = new Glow('#ffe2b0', 1.5, 1.25, 0.35, 7)
+    glow.group.position.y = 0.55
+    root.add(glow.group)
+    this.group.add(root)
+    this.curio = { c, root, glow, gone: c.taken }
   }
 
   /** A half-buried smooth lens inside a perfect ring: nothing here erodes like that. */
@@ -123,36 +96,153 @@ export class Deposits {
     shell.add(a, b, core, ring)
     shell.position.y = 0.25
     shell.rotation.set(0.22, 0, 0.35)
-    it.shell = shell
-    it.slit = slit
-    it.glow = new Glow('#7cc2ff', 3.4, 3.4, 0.2, 26)
-    it.glow.group.position.y = 1.3
-    it.root.add(shell, it.glow.group)
+    const glow = (it.glow = new Glow('#7cc2ff', 3.4, 3.4, 0.2, 26))
+    glow.group.position.y = 1.3
+    it.root.add(shell, glow.group)
+    it.tick = (_, s) => {
+      const pulse = 0.45 + 0.55 * Math.pow(0.5 + 0.5 * Math.sin(s.time * 1.9), 3) + (Math.sin(s.time * 0.63) > 0.92 ? 0.3 : 0)
+      const p = it.prog.value
+      glow.power.value = pulse * (0.8 + p * 1.6)
+      slit.emissiveIntensity = 1.2 + pulse * 2.6 + p * 5
+      a.position.z = 0.02 + p * 0.32
+      b.position.z = -0.02 - p * 0.32
+      ring.rotation.x = p * 1.2
+      it.root.scale.setScalar(1 - clamp((p - 0.85) / 0.15) * 0.25)
+    }
   }
 
+  /** The keystone: same dark shell, but curled and ringed like something that lived. */
+  private keystone(it: Item) {
+    const u: GrownUniforms = grownUniforms()
+    const body = new Mesh(this.kit.geometry('keystone', () => keystoneShape(27)), grownMaterial(u, 27))
+    body.castShadow = true
+    const lens = new MeshStandardMaterial({ color: '#000000', emissive: new Color(0.55, 0.8, 1) })
+    const eye = new Mesh(at(new SphereGeometry(1, 32, 16), [mouth.x, mouth.y, 0], [0, 0, END_TILT], [0.38, 0.12, 0.5]), lens)
+    const tilt = new Group()
+    tilt.add(body, eye)
+    tilt.rotation.set(0.12, 0.5, -0.2)
+    tilt.scale.setScalar(1.25)
+    tilt.position.y = -0.4
+    const glow = (it.glow = new Glow('#7cc2ff', 2.2, 1.9, 0.2, 26))
+    glow.group.position.set(mouth.x, mouth.y, 0)
+    tilt.add(glow.group)
+    it.root.add(tilt)
+    it.tick = (_, s) => {
+      const p = it.prog.value, beat = Math.pow(0.5 + 0.5 * Math.sin(s.time * 2), 3)
+      u.uTime.value = s.time * (1 + p)
+      u.uGlow.value = 2.2 + p * 3
+      lens.emissiveIntensity = 1 + beat * 2 + p * 5
+      glow.power.value = 0.4 + beat * 0.6 + p
+      tilt.rotation.z = -0.2 + p * 0.2 // drawn upright as it comes loose
+      tilt.position.y = -0.4 + p * 0.6
+    }
+  }
+
+  /** One of Lantern's rovers: an upright drum on two tall wheels and a tail skid, eleven years in the ash. */
+  private recorder(it: Item) {
+    const std = (color: string, roughness: number, metalness: number) => new MeshStandardMaterial({ color, roughness, metalness })
+    const paint = std('#8a4b2a', 0.7, 0.15), bare = std('#3c3733', 0.6, 0.6), dark = std('#171412', 0.8, 0.3), ash = std('#241e1a', 1, 0)
+    const add = (g: BufferGeometry, m: MeshStandardMaterial, parent: Group) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = true; parent.add(o); return o }
+    const hull = new Group()
+    // body: a riveted drum lying across, with a cab stepped up at one end
+    add(merge([
+      at(new CylinderGeometry(0.72, 0.72, 1.9, 9), [0, 0.95, 0], [0, 0, Math.PI / 2]), box(0.75, 0.62, 0.95, [0.42, 1.72, 0.02]),
+      box(1.2, 0.14, 1.5, [0, 0.5, 0.75], [0.16, 0, 0]),
+    ]), paint, hull)
+    const wheel = (x: number, tilt: number) => {
+      const w: BufferGeometry[] = [at(new TorusGeometry(0.98, 0.09, 6, 30), [0, 0, 0], [0, Math.PI / 2, 0]), at(new CylinderGeometry(0.16, 0.16, 0.3, 10), [0, 0, 0], [0, 0, Math.PI / 2])]
+      for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283; w.push(rod([0, 0, 0], [0, Math.cos(a) * 0.98, Math.sin(a) * 0.98], 0.028, 0.02, 5)) }
+      for (let i = 0; i < 18; i++) { const a = (i / 18) * 6.283; w.push(box(0.36, 0.04, 0.12, [0, Math.cos(a) * 1.06, Math.sin(a) * 1.06], [a, 0, 0])) }
+      return at(merge(w), [x, 0.9, 0], [0, tilt, tilt * 0.8])
+    }
+    add(merge([
+      wheel(-1.28, 0), wheel(1.42, 0.22),
+      rod([0, 0.6, 0.7], [0, 0.15, 2.1], 0.09, 0.06), box(0.5, 0.06, 0.6, [0, 0.12, 2.15]), // tail skid
+      at(new TorusGeometry(0.735, 0.03, 5, 9), [-0.5, 0.95, 0], [0, Math.PI / 2, 0]), at(new TorusGeometry(0.735, 0.03, 5, 9), [0.05, 0.95, 0], [0, Math.PI / 2, 0]),
+      rod([-0.55, 1.5, 0.2], [-0.95, 3.0, 0.65], 0.035, 0.02), at(new CylinderGeometry(0.42, 0.08, 0.16, 12, 1, true), [-1.02, 3.1, 0.72], [0.9, 0, 0.5]), // bent mast and dish
+    ]), bare, hull)
+    add(merge([
+      at(new CylinderGeometry(0.17, 0.17, 0.06, 16), [0.42, 1.76, -0.47], [Math.PI / 2, 0, 0]), box(0.52, 0.2, 0.05, [0.42, 1.98, -0.46]), box(0.62, 0.42, 0.1, [-0.42, 1.12, -0.68]),
+    ]), dark, hull)
+    bare.side = DoubleSide
+    // the recorder itself: an orange box that slides out of the bay
+    const tape = new Group()
+    add(merge([box(0.5, 0.32, 0.44), box(0.3, 0.05, 0.08, [0, 0.2, 0.0])]), std('#e0641a', 0.45, 0.1), tape)
+    add(merge([at(new CylinderGeometry(0.085, 0.085, 0.03, 16), [-0.12, 0.02, -0.225], [Math.PI / 2, 0, 0]), at(new CylinderGeometry(0.085, 0.085, 0.03, 16), [0.12, 0.02, -0.225], [Math.PI / 2, 0, 0])]), dark, tape)
+    tape.position.set(-0.42, 1.12, -0.5)
+    hull.add(tape)
+    const lamp = std('#40240a', 0.4, 0)
+    lamp.emissive.set('#ff9a2a')
+    add(merge([at(new CylinderGeometry(0.07, 0.09, 0.2, 12), [0.62, 2.13, 0.2])]), lamp, hull).castShadow = false
+    hull.rotation.set(-0.1, 0, 0.23)
+    hull.position.y = -0.36
+    // ash drifted up against it
+    const drift = add(merge([at(new SphereGeometry(1, 24, 10), [1.0, -0.12, 0.35], [0, 0.3, 0], [1.7, 0.72, 1.5]), at(new SphereGeometry(1, 20, 8), [-1.3, -0.1, 0.9], [0, -0.4, 0], [1.3, 0.38, 1.1])]), ash, it.root)
+    drift.castShadow = false
+    const glow = (it.glow = new Glow('#ff9a2a', 5, 2, 0.25, 22))
+    glow.group.position.set(0.3, 1.95, 0.2)
+    it.root.add(hull, glow.group)
+    it.tick = (_, s) => {
+      const p = it.prog.value, t = (s.time * 0.8) % 1, on = Math.exp(-t * 7) + (t > 0.25 ? 0.5 * Math.exp(-(t - 0.25) * 9) : 0)
+      lamp.emissiveIntensity = 0.3 + on * 9
+      glow.power.value = 0.12 + on * 1.1
+      tape.position.z = -0.5 - smooth(0.15, 0.95, p) * 0.62
+      hull.rotation.x = -0.1 + (s.run.rover.drilling && s.run.nearDeposit === it.d.id && !s.reduced ? Math.sin(s.time * 43) * 0.006 : 0)
+    }
+  }
+
+  power(id: number) { return this.byId.get(id)?.glow?.power.value ?? 0 }
+  height(id: number) { return this.byId.get(id)?.root.position.y ?? 0 }
+
   update(s: Stage) {
+    this.time.value = s.time
+    this.sync(s.run)
     for (const it of this.items) {
       const { d, root } = it
       it.prog.value += (d.progress - it.prog.value) * ease(9, s.dt)
+      const glint = d.expires !== null
       if (d.taken && !it.gone) {
-        const [r, g, b] = DEBRIS[d.kind], y = root.position.y + 0.6
-        s.fx.burst(CHIP, 30, d.x, y, d.z, 6, 1.7, 0.11, 0.09, r, g, b, 1, 8, 0.5)
-        s.fx.burst(PUFF, 14, d.x, y, d.z, 3, 1.6, 0.4, 1.7, 0.5 + r * 0.3, 0.27 + g * 0.3, 0.11 + b * 0.3, 0.6)
-        s.shake(0.2)
+        const y = root.position.y + 0.6
+        if (glint && d.expires! <= 0.05 && d.progress < 1) {
+          s.fx.burst(PUFF, 12, d.x, y, d.z, 1.4, 2.2, 0.3, 1.5, 0.34, 0.3, 0.28, 0.55, -0.6) // cooled: gone dull and cracked, not collected
+        } else {
+          const [r, g, b] = DEBRIS[d.kind], [dr, dg, db] = s.look.dust
+          s.fx.burst(CHIP, 30, d.x, y, d.z, 6, 1.7, 0.11, 0.09, r, g, b, 1, 8, 0.5)
+          s.fx.burst(PUFF, 14, d.x, y, d.z, 3, 1.6, 0.4, 1.7, dr * 0.8 + r * 0.3, dg * 0.9 + g * 0.3, db + b * 0.3, 0.6)
+          s.shake(0.2)
+        }
       }
       it.gone = d.taken
       root.visible = !d.taken
       if (!root.visible) continue
-      if (it.glow && it.shell && it.slit) {
-        const pulse = 0.45 + 0.55 * Math.pow(0.5 + 0.5 * Math.sin(s.time * 1.9), 3) + (Math.sin(s.time * 0.63) > 0.92 ? 0.3 : 0)
-        const p = it.prog.value
-        it.glow.power.value = pulse * (0.8 + p * 1.6)
-        it.slit.emissiveIntensity = 1.2 + pulse * 2.6 + p * 5
-        it.shell.children[0].position.z = 0.02 + p * 0.32
-        it.shell.children[1].position.z = -0.02 - p * 0.32
-        it.shell.children[3].rotation.x = p * 1.2
-        root.scale.setScalar(1 - clamp((p - 0.85) / 0.15) * 0.25)
+      if (glint) {
+        // bright at first, a steady fall, and a nervous flicker near the end
+        const k = clamp(d.expires! / GLINT_LIFE), last = d.expires! < 6 && !s.reduced ? 0.75 + 0.25 * Math.sin(s.time * 13) : 1
+        it.hot.value = (0.12 + 0.88 * Math.pow(k, 0.7)) * last
+        if (it.glow) it.glow.power.value = it.hot.value * 1.15
+        if (Math.random() < s.dt * 14 * k) s.fx.spawn(SPARK, d.x, root.position.y + 0.8, d.z, (Math.random() - 0.5) * 2, 2 + Math.random() * 3, (Math.random() - 0.5) * 2, 1, 0.03, 0.01, 5, 1.6, 0.3, 1, 3, 0.8)
       }
+      it.tick?.(it, s)
+    }
+    const c = this.curio
+    if (c) {
+      if (c.c.taken && !c.gone) {
+        s.fx.burst(SPARK, 16, c.c.x, c.root.position.y + 0.5, c.c.z, 2.6, 0.9, 0.018, 0.006, 3, 2.4, 1.5, 1, 1.5, 1.6)
+        s.fx.burst(PUFF, 6, c.c.x, c.root.position.y + 0.3, c.c.z, 1.6, 1.2, 0.2, 0.9, s.look.dust[0], s.look.dust[1], s.look.dust[2], 0.5)
+      }
+      c.gone = c.c.taken
+      c.root.visible = !c.c.taken
+      const tw = Math.pow(0.5 + 0.5 * Math.sin(s.time * 2.3), 6)
+      c.glow.power.value = 0.3 + 0.7 * tw
     }
   }
+}
+
+/** One of each, so every shader exists before the first run needs it. */
+export function sampler(kit: Kit) {
+  const run = { seed: 0, deposits: [], curio: null } as unknown as GameState, all = new Deposits(run, kit)
+  const kinds = ['basalt', 'glass', 'frost', 'sulfide', 'zircon', 'ripple', 'signal', 'recorder', 'keystone'] as const
+  kinds.forEach((kind, i) => all.add({ id: i, kind, x: 0, z: 0, progress: 0, taken: false, expires: i ? null : 1 }))
+  all.addCurio({ id: 'chess-piece', x: 0, z: 0, taken: false })
+  return all.group
 }
