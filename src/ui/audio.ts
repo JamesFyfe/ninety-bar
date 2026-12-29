@@ -165,6 +165,11 @@ const CHIME: Record<SampleKind, number[]> = {
   glass: [392, 587, 784],
   frost: [659, 988, 1319, 1760],
   signal: [],
+  sulfide: [440, 660],
+  zircon: [523, 784, 1047],
+  ripple: [349, 523, 698],
+  recorder: [262, 392],
+  keystone: [294, 440, 587],
 }
 /** Four notes that refuse to resolve, each answered by a slightly wrong echo. */
 function signalMotif(out?: AudioNode) {

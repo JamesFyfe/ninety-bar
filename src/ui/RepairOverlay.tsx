@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { live, onGameEvent } from '../runtime'
-import type { Repair } from '../game/types'
+import type { Repair as AnyRepair } from '../game/types'
 import { useFrameLoop } from './hooks'
 import { PartIcon } from './icons'
 import { PART_NAME } from './labels'
 
+// STAND-IN: only the timing repair exists here. The other four need their own overlays.
+type Repair = Extract<AnyRepair, { kind: 'timing' }>
 export function RepairOverlay({ repair, touch }: { repair: Repair; touch: boolean }) {
   const needle = useRef<HTMLSpanElement>(null)
   const zone = useRef<HTMLSpanElement>(null)
@@ -12,7 +14,7 @@ export function RepairOverlay({ repair, touch }: { repair: Repair; touch: boolea
 
   useFrameLoop(() => {
     const r = live.run.repair
-    if (!r) return
+    if (r?.kind !== 'timing') return
     if (needle.current) needle.current.style.left = `${r.needle * 100}%`
     if (zone.current) {
       zone.current.style.left = `${r.zoneStart * 100}%`

@@ -48,7 +48,7 @@ function shape(kind: SampleKind, r: () => number): BufferGeometry {
   return mergePieces(parts, r)
 }
 
-const DEBRIS: Record<SampleKind, [number, number, number]> = { basalt: [0.11, 0.05, 0.03], glass: [0.12, 0.15, 0.05], frost: [0.6, 0.6, 0.62], signal: [0.25, 0.32, 0.4] }
+const DEBRIS: Record<SampleKind, [number, number, number]> = { basalt: [0.11, 0.05, 0.03], glass: [0.12, 0.15, 0.05], frost: [0.6, 0.6, 0.62], signal: [0.25, 0.32, 0.4], sulfide: [0.4, 0.3, 0.08], zircon: [0.5, 0.2, 0.1], ripple: [0.35, 0.3, 0.25], recorder: [0.3, 0.3, 0.3], keystone: [0.25, 0.32, 0.4] }
 
 function material(kind: SampleKind, prog: { value: number }) {
   const m = new MeshStandardMaterial({ side: DoubleSide })

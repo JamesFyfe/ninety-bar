@@ -25,10 +25,14 @@ export const UPGRADE_EFFECTS = {
   drillTime: [1, 0.85, 0.68, 0.5] as Levels,
   /** sample slots */
   cargoMax: [3, 4, 5, 6] as Levels,
+  /** metres at which the strip shows ordinary deposits */
+  scanRange: [45, 60, 80, 110] as Levels,
+  /** multiplies slope and gust trouble */
+  suspension: [1, 0.8, 0.6, 0.4] as Levels,
 }
 
 export const ECONOMY = {
-  sampleValue: { basalt: 40, glass: 90, frost: 180, signal: 300 } as Record<SampleKind, number>,
+  sampleValue: { basalt: 40, glass: 90, frost: 180, sulfide: 110, zircon: 220, ripple: 320, signal: 300, recorder: 350, keystone: 400 } as Record<SampleKind, number>,
   /** share of (non-signal) sample value paid when the rover is lost */
   lostPayout: 0.25,
   signalsToWin: 3,
@@ -40,6 +44,8 @@ export const ECONOMY = {
     motor: [100, 260, 520],
     drill: [70, 220, 480],
     cargo: [120, 300, 600],
+    antenna: [90, 240, 500],
+    suspension: [100, 260, 520],
   } as Record<UpgradeId, [number, number, number]>,
 }
 
@@ -118,11 +124,11 @@ export const BREAKS = {
   minGap: 8, // nor this soon after the last break
   interval: [13, 23], // seconds between breaks when cool
   hotFrom: 50, hotRate: 1, // wear runs up to (1 + hotRate) times faster between `hotFrom` and 100 heat
-  weights: { seal: 1, cooler: 1, motor: 1, drill: 1 } as Record<PartId, number>,
+  weights: { seal: 1, cooler: 1, motor: 1, drill: 1, antenna: 0 } as Record<PartId, number>,
 }
 
 export const REPAIR = {
-  order: ['seal', 'cooler', 'motor', 'drill'] as PartId[], // most urgent first
+  order: ['seal', 'cooler', 'motor', 'drill', 'antenna'] as PartId[], // most urgent first
   maxSpeed: 1.5, // must be slower than this to start
   hits: 3,
   sweep: 0.95, // needle travels the full bar this many times a second
@@ -133,7 +139,7 @@ export const REPAIR = {
 export const DRILL = {
   range: 3.2,
   maxSpeed: 1.2,
-  time: { basalt: 4, glass: 7, frost: 11, signal: 36 } as Record<SampleKind, number>,
+  time: { basalt: 4, glass: 7, frost: 11, sulfide: 8, zircon: 13, ripple: 16, signal: 36, recorder: 30, keystone: 36 } as Record<SampleKind, number>,
 }
 
 export const LAUNCH = {
@@ -143,8 +149,8 @@ export const LAUNCH = {
 }
 
 export const SITES = {
-  count: { basalt: 6, glass: 5, frost: 4, signal: 1 } as Record<SampleKind, number>,
-  range: { basalt: [13, 45], glass: [35, 80], frost: [70, 115], signal: [95, 119] } as Record<SampleKind, [number, number]>,
+  count: { basalt: 6, glass: 5, frost: 4, signal: 1 } as Partial<Record<SampleKind, number>> & { basalt: number; glass: number; frost: number },
+  range: { basalt: [13, 45], glass: [35, 80], frost: [70, 115], signal: [95, 119] } as unknown as Record<SampleKind, [number, number]>,
   spacing: 9, // between deposits
   frostCandidates: 14, // frost takes the highest of this many spots
 }

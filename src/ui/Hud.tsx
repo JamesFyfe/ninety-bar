@@ -28,7 +28,7 @@ export function Hud({ touch }: { touch: boolean }) {
       {run.phase === 'ascent' && <p className="ending plate">Lifting off</p>}
       {run.phase === 'escaped' && <p className="ending plate">Clear of the clouds</p>}
       {run.phase === 'lost' && <p className="ending plate lost">{run.lossCause === 'cooked' ? 'Cooked' : 'Crushed'}</p>}
-      {run.phase === 'surface' && run.repair && <RepairOverlay repair={run.repair} touch={touch} />}
+      {run.phase === 'surface' && run.repair?.kind === 'timing' && <RepairOverlay repair={run.repair} touch={touch} />}
       <Prompt key={`p${runId}`} run={run} touch={touch} />
       {touch && <Touch run={run} />}
       {touch && run.phase !== 'lost' && run.phase !== 'escaped' && <button className="pause-button plate" onClick={pause} aria-label="Pause"><PauseIcon /></button>}

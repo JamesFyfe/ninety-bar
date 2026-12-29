@@ -23,10 +23,11 @@ export interface BotRun { state: GameState; events: GameEvent[] }
 const STEP = 1 / 60
 export const idleInput = (): Input => ({
   throttle: 0, steer: 0, action: false, repairToggle: false, repairStrike: false, flush: false, drop: false,
+  repairKey: null, tool: null, choice: null,
 })
 
 export function playRun(seed: number, meta: Meta, plan: BotPlan): BotRun {
-  const state = createRun(seed, meta)
+  const state = createRun(seed, meta, { region: 'plains', job: null })
   const events: GameEvent[] = []
   // The bot's own dice, separate from the run's
   let dice = (seed * 48271 + 11) % 2147483647
@@ -54,7 +55,7 @@ export function playRun(seed: number, meta: Meta, plan: BotPlan): BotRun {
       }
       const p = s.parts
       const urgent = p.seal.broken || p.cooler.broken || (p.motor.broken && home > 25) || (p.drill.broken && !goingHome)
-      if (s.repair) {
+      if (s.repair?.kind === 'timing') {
         const { needle, zoneStart, zoneEnd } = s.repair
         const inside = needle > zoneStart + 0.05 && needle < zoneEnd - 0.05
         if (think <= 0 && inside === willHit) {

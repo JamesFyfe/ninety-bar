@@ -35,7 +35,7 @@ function advice(result: RunResult, meta: Meta): string {
 
 export function Results() {
   const { result, meta, startRun, setScreen } = useApp()
-  const story = result?.signalRecovered ? STORY[meta.signalsFound - 1] : undefined
+  const story = result?.storyFound === 'signal' ? STORY[meta.signalsFound - 1] : undefined
   useEffect(() => { if (story) playStoryMotif() }, [story])
   if (!result) return null
 

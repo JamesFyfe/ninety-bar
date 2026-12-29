@@ -2,9 +2,10 @@
 import {
   BREAKS, DESCENT, DRILL, DRIVE, ECONOMY, GUST, HEAT, HULL, LAUNCH, REPAIR, SITES, UPGRADE_EFFECTS, VENTS,
 } from './config'
+import { seedFor } from './regions'
 import { WORLD_RADIUS, groundHeight } from './terrain'
 import type {
-  Deposit, GameEvent, GameState, Input, LossCause, Meta, PartId, Phase, SampleKind, Vec2, Vent,
+  Deposit, GameEvent, GameState, Input, LossCause, Meta, PartId, Phase, RunSetup, SampleKind, Vec2, Vent,
 } from './types'
 
 /** Run bookkeeping the renderer and UI never need. Plain data, so a state can be cloned. */
@@ -63,7 +64,7 @@ function placeDeposits(sim: Internal, seed: number, withSignal: boolean): Deposi
     return p
   }
   const add = (kind: SampleKind, p: Vec2) =>
-    out.push({ id: out.length, kind, x: p.x, z: p.z, progress: 0, taken: false })
+    out.push({ id: out.length, kind, x: p.x, z: p.z, progress: 0, taken: false, expires: null })
 
   if (withSignal) add('signal', spot('signal'))
   for (let i = 0; i < SITES.count.frost; i++) {
@@ -103,7 +104,9 @@ function placeVents(sim: Internal, deposits: Deposit[]): Vent[] {
   return out
 }
 
-export function createRun(seed: number, meta: Meta): GameState {
+// STAND-IN for the new contract: regions, tools, jobs, new repairs and the heart are still to come.
+export function createRun(base: number, meta: Meta, setup: RunSetup): GameState {
+  const seed = seedFor(base, setup.region)
   const fx = UPGRADE_EFFECTS
   const level = (id: keyof Meta['upgrades']) => clamp(Math.floor(meta.upgrades[id]) || 0, 0, 3)
   const sim: Internal = {
@@ -131,16 +134,21 @@ export function createRun(seed: number, meta: Meta): GameState {
   const maxHull = fx.hullMax[level('hull')]
   const maxCoolant = fx.coolantMax[level('coolant')]
   const state: SimState = {
-    seed, phase: 'descent', phaseTime: 0, surfaceTime: 0,
+    seed, region: setup.region, phase: 'descent', phaseTime: 0, surfaceTime: 0,
     craft: { x: sim.offX, z: sim.offZ, altitude: DESCENT.startAltitude, vy: -DESCENT.startSpeed, braking: false },
     rover: { x: 0, z: DRIVE.spawnZ, heading: 0, speed: 0, drilling: false },
     heat: HEAT.start, hull: maxHull, maxHull, coolant: maxCoolant, maxCoolant,
     parts: {
       seal: { id: 'seal', broken: false }, cooler: { id: 'cooler', broken: false },
       motor: { id: 'motor', broken: false }, drill: { id: 'drill', broken: false },
+      antenna: { id: 'antenna', broken: false },
     },
     repair: null,
     deposits, vents: placeVents(sim, deposits),
+    curio: null, bolts: [], heart: null, banked: [], tools: [],
+    effects: { jets: 0, anchor: 0, flare: false }, scanRange: fx.scanRange[level('antenna')],
+    job: setup.job && { job: setup.job, progress: 0, status: 'open' }, quake: 0,
+    nearCurio: false, nearHeart: false,
     cargo: [], cargoMax: fx.cargoMax[level('cargo')],
     gust: { angle: 0, strength: 0, warning: false },
     nearDeposit: null, nearLander: false, launchCharge: 0, lossCause: null,
@@ -326,7 +334,8 @@ function dropSample(s: SimState, events: GameEvent[]) {
 }
 
 function moveZone(s: SimState) {
-  const r = s.repair!
+  const r = s.repair
+  if (r?.kind !== 'timing') return
   // Always a real move: pick a start away from the current one.
   const span = 1 - REPAIR.zoneWidth
   r.zoneStart = (r.zoneStart + span * lerp(0.3, 0.7, random(s.sim))) % span
@@ -339,13 +348,13 @@ function stepRepair(s: SimState, input: Input, dt: number, events: GameEvent[]) 
     if (s.repair) { s.repair = null; sim.actionLocked = true; return }
     const part = REPAIR.order.find((id) => s.parts[id].broken)
     if (!part || Math.abs(s.rover.speed) > REPAIR.maxSpeed) return
-    s.repair = { part, needle: 0, zoneStart: random(sim) * 0.5, zoneEnd: 0, hits: 0, hitsNeeded: REPAIR.hits }
+    s.repair = { part, kind: 'timing', needle: 0, zoneStart: random(sim) * 0.5, zoneEnd: 0, hits: 0, hitsNeeded: REPAIR.hits }
     sim.needleDir = 1
     moveZone(s)
     return
   }
   const r = s.repair
-  if (!r) return
+  if (r?.kind !== 'timing') return
   r.needle += sim.needleDir * REPAIR.sweep * dt
   if (r.needle >= 1) { r.needle = 2 - r.needle; sim.needleDir = -1 }
   else if (r.needle <= 0) { r.needle = -r.needle; sim.needleDir = 1 }

@@ -4,7 +4,7 @@ import {
   SphereGeometry, SpotLight, TorusGeometry, Vector2, Vector3, ConeGeometry, ShaderMaterial, AdditiveBlending, DoubleSide,
 } from 'three'
 import { groundHeight } from '../game/terrain'
-import type { GameEvent, SampleKind } from '../game/types'
+import type { GameEvent, PartId, SampleKind } from '../game/types'
 import { at, box, clamp, ease, merge, rod, smooth, wrapAngle } from './geo'
 import { fogUniforms } from './haze'
 import { NOISE } from './glsl'
@@ -20,6 +20,7 @@ const SLOTS = 12
 
 const CARGO: Record<SampleKind, Color> = {
   basalt: new Color(0.42, 0.13, 0.05), glass: new Color(0.3, 0.42, 0.08), frost: new Color(0.85, 0.85, 0.88), signal: new Color(1.6, 2.6, 4.2),
+  sulfide: new Color(0.7, 0.5, 0.1), zircon: new Color(0.8, 0.25, 0.12), ripple: new Color(0.5, 0.42, 0.3), recorder: new Color(1.2, 0.6, 0.2), keystone: new Color(1.6, 2.6, 4.2),
 }
 
 /** Adds dents, scorching and heat glow, driven by shared uniforms, to a standard material. */
@@ -268,7 +269,7 @@ export class RoverModel {
   }
 
   /** World position a broken part vents from. */
-  private socket(p: 'seal' | 'cooler' | 'motor' | 'drill', out: Vector3) {
+  private socket(p: PartId, out: Vector3) {
     if (p === 'seal') out.set(0.55, 1.95, -0.3)
     else if (p === 'cooler') out.set(-0.3, 1.9, 0.85)
     else if (p === 'motor') out.set(1.0, 0.75, 0.05)
