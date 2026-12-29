@@ -1,4 +1,4 @@
-import { Vector3 } from 'three'
+import { Vector3, type PerspectiveCamera } from 'three'
 import { groundHeight } from '../game/terrain'
 import { clamp, ease, smooth, wrapAngle } from './geo'
 import type { Mode, Stage } from './stage'
@@ -31,6 +31,7 @@ export class CameraRig {
   private room = 8
   private swing = 0; private lift = 0; private awe = 0
   private mode: Mode | null = null
+  private up = 0; private framed = 0
 
   update(s: Stage) {
     const { run, dt } = s
@@ -54,6 +55,7 @@ export class CameraRig {
     if (k < 1) this.at.y = Math.max(this.at.y, groundHeight(this.at.x, this.at.z, s.seed) + 1)
 
     const cam = s.camera
+    this.frame(cam, s.mode === 'surface')
     cam.position.copy(this.at)
     cam.up.set(0, 1, 0)
     cam.lookAt(this.aim)
@@ -65,6 +67,19 @@ export class CameraRig {
       cam.rotateX(Math.sin(t * 43.7 + 2) * 0.014 * a)
     }
     cam.updateMatrixWorld()
+  }
+
+  /** Tall screens see wider, and small ones lift the picture so the rover stands clear of the thumb controls. */
+  private frame(cam: PerspectiveCamera, driving: boolean) {
+    const tall = clamp((1.3 - cam.aspect) / 0.75), touch = driving && matchMedia('(pointer: coarse)').matches
+    const fov = 58 + tall * 12, up = touch ? (cam.aspect < 1 ? 0.09 : 0.04) : 0
+    this.up += (up - this.up) * 0.08
+    if (Math.abs(up - this.up) < 0.001) this.up = up
+    if (cam.fov === fov && this.framed === this.up + cam.aspect) return
+    cam.fov = fov
+    this.framed = this.up + cam.aspect
+    if (this.up) cam.setViewOffset(1000 * cam.aspect, 1000, 0, 1000 * this.up, 1000 * cam.aspect, 1000)
+    else { cam.clearViewOffset(); cam.updateProjectionMatrix() }
   }
 
   private surface(s: Stage) {

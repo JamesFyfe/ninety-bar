@@ -1,6 +1,7 @@
 // Usage: node scripts/ui-shots.mjs [state,state|run|all] [1280x720,390x844t|all]
 // Screenshots each UI state at each size into .shots/ui-STATE-SIZE.png. A "t" suffix emulates a touch device.
 // "run" is every state inside a run, "all" adds the screens around it. A page walks through many states.
+// NOTCH=1 adds the safe areas of a phone with a notch and a home bar.
 // NO_WORLD=1 leaves the 3D world out, for when only the interface is in question.
 import { chromium } from 'playwright'
 
@@ -59,7 +60,7 @@ const AROUND = {
 const STATES = { ...IN_RUN, ...AROUND }
 const [names = 'all', sizes = 'all'] = process.argv.slice(2)
 const states = names === 'all' ? Object.keys(STATES) : names === 'run' ? Object.keys(IN_RUN) : names.split(',')
-const list = sizes === 'all' ? ['1280x720', '1920x1080', '390x844t', '844x390t'] : sizes.split(',')
+const list = sizes === 'all' ? ['1280x720', '1920x1080', '390x664t', '844x340t', '360x560t', '667x320t'] : sizes.split(',')
 
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] })
 const walk = async ([size, states]) => {
@@ -68,6 +69,10 @@ const walk = async ([size, states]) => {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch })
   const page = await context.newPage()
   let name = 'load'
+  if (process.env.NOTCH) {
+    const cdp = await context.newCDPSession(page), wide = width > height
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: wide ? { left: 59, right: 59, bottom: 21 } : { top: 59, bottom: 34 } })
+  }
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/THREE|WebGL/.test(m.text())) console.log(name, size, `[${m.type()}]`, m.text().slice(0, 300)) })
   page.on('pageerror', (e) => console.log(name, size, '[pageerror]', e.message))
   page.on('response', (r) => { if (r.status() >= 400) console.log(name, size, r.status(), r.url()) })

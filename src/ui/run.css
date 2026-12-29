@@ -85,34 +85,6 @@
 .stick-ways { position: absolute; inset: 0; fill: none; stroke: var(--amber); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
 .stick > .knob { grid-area: 1 / 1; z-index: 1; }
 
-@media (orientation: portrait) {
-  .touch .job { top: 238px; }
-  .ui .touch .radio { top: 288px; max-width: calc(100vw - 24px); }
-  .touch .escape { top: 238px; }
-  .touch.escaping .job { display: none; }
-  .ui .touch.escaping .radio { top: 300px; }
-  /* The gauges move up and the mechanism follows, so the rover stays in view below. */
-  .touch.repairing > :is(.strip, .clock, .rack, .job, .pause-button) { display: none; }
-  .touch.repairing .cluster { top: 8px; }
-  .touch .question { bottom: 176px; width: calc(100vw - 16px); }
-  .touch .answer { min-height: 116px; }
-  .touch .parts { gap: 2px; }
-  .touch .part { height: 19px; }
-}
-@media (orientation: landscape) {
-  .touch .job { top: 160px; max-width: 220px; font-size: 14px; }
-  .ui .touch .radio { top: 72px; max-width: min(420px, calc(100vw - 420px)); font-size: 16px; padding: 4px 12px 7px; }
-  .touch .escape { top: 72px; padding: 1px 16px 5px 10px; }
-  .touch .escape-metres { font-size: 27px; }
-  .ui .touch.escaping .radio { top: 122px; }
-  .touch .question { bottom: 10px; width: calc(100vw - 340px); left: calc(50% + 70px); gap: 5px; }
-  .ui .touch .question-text { font-size: 22px; padding: 5px 18px 8px; }
-  .touch .answer { min-height: 84px; padding: 8px 10px 12px; }
-  .ui .touch .question-help { display: none; }
-  /* The mechanism takes the strip's place: you are not going anywhere until it is done. */
-  .touch.repairing > :is(.strip, .pause-button, .rack) { display: none; }
-  .touch .part { height: 20px; padding: 0 4px 1px; }
-}
 @media (max-width: 1100px) {
   .hud:not(.touch) .question { bottom: calc(var(--dial) + 64px); width: min(620px, calc(100vw - 24px)); }
   .ui .hud:not(.touch) .radio { max-width: min(520px, calc(100vw - 24px)); }

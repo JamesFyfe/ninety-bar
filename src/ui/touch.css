@@ -1,0 +1,124 @@
+/* Phones and tablets. Thumbs own the bottom corners, instruments sit small at the top, and the middle belongs to
+   the rover. Sizes are for what a browser leaves of a phone: about 390x660 upright, 844x340 on its side. */
+.hud.touch {
+  --dial: 78px;
+  --edge: max(8px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --top: max(8px, env(safe-area-inset-top));
+  --foot: max(14px, env(safe-area-inset-bottom));
+}
+.touch .cluster { bottom: auto; align-items: flex-start; gap: 6px; }
+/* Five lamps. The broken one lights up; the prompt says its name. */
+.touch .parts { grid-template-columns: repeat(3, 26px); gap: 4px; align-content: center; height: var(--dial); }
+.touch .part { min-width: 0; width: 26px; height: 32px; padding: 0 0 2px; justify-content: center; }
+.touch .part .icon { width: 17px; height: 17px; }
+.touch :is(.part-state, .part-name) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.touch .dial-value { font-size: 32px; }
+.touch .dial-label { font-size: 15px; }
+.touch .coolant { width: 44px; padding: 5px 3px; }
+.touch .coolant-label { display: none; }
+.touch .coolant-value { font-size: 16px; margin-top: 2px; }
+.touch .tube { width: 22px; }
+.touch .clock { display: flex; align-items: center; height: 38px; padding: 0 11px 3px; }
+.touch .clock-label { display: none; }
+.touch .clock-time { font-size: 21px; }
+.touch .rack { height: 38px; padding: 0 5px 2px 8px; gap: 3px; }
+.touch .slot { width: 24px; height: 27px; }
+.touch .slot .icon { width: 17px; height: 17px; }
+.touch .rack-label { font-size: 14px; margin-right: 2px; }
+.touch .prompt { font-size: 17px; padding: 5px 13px 8px; min-height: 36px; }
+.touch .descent { top: var(--top); bottom: auto; height: 146px; padding: 8px 11px 11px; gap: 9px; }
+.touch .scale { width: 42px; }
+.touch .readout-label { font-size: 14px; }
+.touch .readout-value { font-size: 25px; }
+.touch .readout { min-width: 72px; }
+.touch .verdict { font-size: 15px; max-width: 80px; }
+.touch .drift { width: 46px; margin-top: 2px; }
+.touch .repair { padding: 6px 12px 7px; }
+.touch .repair-head { font-size: 18px; min-height: 22px; }
+.ui .touch .repair-help { font-size: 16px; min-height: 25px; }
+.touch :is(.repair-how, .repair-now) { margin-right: auto; }
+.touch .job { font-size: 14px; padding: 4px 10px 8px 8px; }
+.ui .touch .radio { font-size: 16px; padding: 4px 12px 7px; }
+.touch .escape { padding: 1px 16px 5px 10px; }
+.touch .escape-metres { font-size: 27px; }
+
+/* The question: words above the rover, answers under it, nothing else asking for attention. */
+.touch.choosing > :is(.strip, .clock, .rack, .job, .prompt, .radio) { display: none; }
+.touch .question { display: contents; }
+.touch .question > * { position: absolute; left: 50%; transform: translateX(-50%); }
+.ui .touch .question-text { padding: 5px 16px 8px; font-size: 20px; }
+.touch .answers { gap: 8px; }
+.touch .answer { min-height: 76px; padding: 6px 10px 10px; gap: 2px; justify-content: center; }
+.touch .answer strong { font-size: 20px; }
+.touch .answer > span { font-size: 15px; line-height: 1.2; }
+.ui .touch .question-help { padding: 2px 12px 5px; font-size: 15px; white-space: nowrap; }
+
+@media (orientation: portrait) {
+  .touch .strip { top: var(--top); width: calc(100vw - 16px); }
+  .touch :is(.clock, .rack) { top: calc(var(--top) + 64px); }
+  .touch .cluster { top: calc(var(--top) + 108px); }
+  .touch .pause-button { top: calc(var(--top) + 84px + var(--dial) / 2); left: calc(var(--edge) + var(--dial) + 98px); }
+  .touch.phase-descent .pause-button { top: var(--top); left: 50%; transform: translateX(-50%); }
+  .touch .descent { top: calc(var(--top) + 54px); }
+  .touch .job { top: calc(var(--top) + var(--dial) + 114px); max-width: calc(100vw - 16px); }
+  .ui .touch .radio { top: calc(var(--top) + var(--dial) + 158px); max-width: calc(100vw - 24px); }
+  .touch .escape { top: calc(var(--top) + var(--dial) + 114px); }
+  .touch.escaping .job { display: none; }
+  .ui .touch.escaping .radio { top: calc(var(--top) + var(--dial) + 164px); }
+  .touch .prompt { bottom: calc(var(--foot) + 190px); max-width: calc(100vw - 24px); }
+  /* The gauges move up and the mechanism follows, so the rover stays in view below. */
+  .touch.repairing > :is(.strip, .clock, .rack, .job) { display: none; }
+  .touch:is(.repairing, .choosing) .cluster { top: var(--top); }
+  .touch:is(.repairing, .choosing) .pause-button { top: calc(var(--top) + var(--dial) / 2 - 24px); }
+  .touch .repair { top: calc(var(--top) + var(--dial) + 8px); right: auto; left: 50%; transform: translateX(-50%); width: min(400px, calc(100vw - 16px)); }
+  .ui .touch .question-text { top: calc(var(--top) + var(--dial) + 12px); width: min(420px, calc(100vw - 16px)); }
+  .touch .answers { bottom: calc(var(--foot) + 180px); width: min(460px, calc(100vw - 16px)); }
+  .ui .touch .question-help { bottom: calc(var(--foot) + 144px); }
+}
+/* Very short: an old small phone inside a browser */
+@media (orientation: portrait) and (max-height: 600px) {
+  .hud.touch { --dial: 70px; }
+  .touch .part { height: 30px; }
+  .touch .mech { width: 86%; margin: 2px auto; }
+}
+
+@media (orientation: landscape) {
+  .hud.touch { --foot: max(10px, env(safe-area-inset-bottom)); }
+  .touch .pads { gap: 8px; }
+  .touch .pads-main { gap: 8px; }
+  .touch .pads-small .pad { height: 50px; }
+  .touch .pads-tools { gap: 5px; }
+  .touch .pad.tool-pad { height: 48px; }
+  .touch .pad.main { height: 101px; }
+  .touch .stick { width: 116px; height: 116px; }
+  .touch .dpad { grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(3, 48px); gap: 3px; }
+  .touch .pad.dir { width: 52px; height: 48px; }
+
+  .touch .cluster { top: var(--top); }
+  .touch .strip { top: var(--top); width: min(440px, calc(100vw - 2 * var(--edge) - 2 * var(--dial) - 200px)); }
+  .touch .clock { top: calc(var(--top) + var(--dial) + 8px); }
+  .touch .pause-button { top: calc(var(--top) + var(--dial) + 6px); left: calc(var(--edge) + 74px); }
+  .touch .rack { top: calc(var(--top) + var(--dial) + 6px); }
+  .touch .job { top: calc(var(--top) + var(--dial) + 60px); max-width: 250px; }
+  .ui .touch .radio { top: calc(var(--top) + 64px); max-width: min(440px, calc(100vw - 2 * var(--edge) - 2 * var(--dial) - 200px)); }
+  .touch .escape { top: calc(var(--top) + 64px); }
+  .ui .touch.escaping .radio { top: calc(var(--top) + 112px); }
+  .touch .prompt { bottom: var(--foot); max-width: calc(100vw - 2 * var(--edge) - 364px); }
+  .touch.phase-descent .pause-button { top: calc(var(--top)); left: calc(var(--edge) + 158px); }
+  /* The mechanism takes the strip's place: you are not going anywhere until it is done. */
+  .touch.repairing > :is(.strip, .rack, .job) { display: none; }
+  .touch .repair { top: var(--top); right: auto; left: 50%; transform: translateX(-50%); width: min(380px, calc(100vw - 2 * var(--edge) - 2 * var(--dial) - 200px)); padding: 4px 12px 5px; }
+  .touch .mech { margin: 1px 0; }
+  .touch .question-text { top: var(--top); width: min(440px, calc(100vw - 2 * var(--edge) - 2 * var(--dial) - 200px)); }
+  .ui .touch .question-text { font-size: 18px; padding: 3px 10px 6px; }
+  .touch .answers { bottom: calc(var(--foot) + 32px); left: calc(50% + 66px); width: min(560px, calc(100vw - 2 * var(--edge) - 150px)); }
+  .ui .touch .question-help { bottom: var(--foot); left: calc(50% + 66px); }
+}
+@media (orientation: landscape) and (max-height: 335px) {
+  .touch .stick { width: 106px; height: 106px; }
+}
+/* Room to spare: tablets */
+@media (min-width: 700px) and (min-height: 700px) {
+  .hud.touch { --dial: 112px; --foot: 28px; }
+  .touch .part { height: 44px; }
+}

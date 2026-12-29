@@ -183,7 +183,7 @@ async function games() {
 
 async function touch() {
   const page = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
-  await ground(page)
+  await ground(page, 'plains', `const d=r.deposits.find((d)=>d.kind==='basalt'); d.x=r.rover.x+2; d.z=r.rover.z`) // something to drill
   await page.waitForTimeout(200)
   const small = await page.$$eval('.hud button, .stick', (els) => els.filter((e) => e.offsetWidth < 48 || e.offsetHeight < 48).length)
   check('touch targets at least 48 px', small === 0, small)

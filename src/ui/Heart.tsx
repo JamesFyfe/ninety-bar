@@ -7,8 +7,21 @@ import { playPick } from './audio'
 import { chooser, HOLD, pickChoice, resetChooser } from './chooser'
 import { useFrameLoop } from './hooks'
 import { refreshInput } from './input'
+import { useThumb } from './useThumb'
 
 const ORDER: Ending[] = ['answer', 'silence']
+
+function Answer({ id, touch, hold }: { id: Ending; touch: boolean; hold: (el: HTMLButtonElement | null) => void }) {
+  const ref = useRef<HTMLButtonElement>(null)
+  useThumb(ref, { down: () => { pickChoice(id); chooser.held = true }, up: () => { chooser.held = false } })
+  return (
+    <button ref={(el) => { ref.current = el; hold(el) }} className="answer plate" tabIndex={-1}>
+      <i className="answer-hold" />
+      <strong>{!touch && <kbd>{id === 'silence' ? '→' : '←'}</kbd>}{HEART.choices[id].label}</strong>
+      <span>{HEART.choices[id].text}</span>
+    </button>
+  )
+}
 
 export function Question({ touch }: { touch: boolean }) {
   const cards = useRef<(HTMLButtonElement | null)[]>([])
@@ -28,19 +41,12 @@ export function Question({ touch }: { touch: boolean }) {
     })
     if (chooser.progress >= 1) input.choice = chooser.pick
   })
-  const release = () => { chooser.held = false }
   return (
     <div className="question" role="group" aria-label="The heart is asking">
       <p className="question-text plate">{HEART.question.map((line) => <span key={line}>{line}</span>)}</p>
       <div className="answers">
         {ORDER.map((id, i) => (
-          <button key={id} ref={(el) => { cards.current[i] = el }} className="answer plate" tabIndex={-1}
-            onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); pickChoice(id); chooser.held = true }}
-            onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release} onContextMenu={(e) => e.preventDefault()}>
-            <i className="answer-hold" />
-            <strong>{!touch && <kbd>{i ? '→' : '←'}</kbd>}{HEART.choices[id].label}</strong>
-            <span>{HEART.choices[id].text}</span>
-          </button>
+          <Answer key={id} id={id} touch={touch} hold={(el) => { cards.current[i] = el }} />
         ))}
       </div>
       <p className="question-help plate">{touch ? 'Hold one to choose' : <><kbd>←</kbd><kbd>→</kbd> then hold <kbd>Space</kbd></>}</p>

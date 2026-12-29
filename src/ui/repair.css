@@ -83,19 +83,9 @@
 .m-knob { fill: var(--steel); stroke: var(--groove); stroke-width: 2; }
 .m-mark { stroke: var(--ink); stroke-width: 6; stroke-linecap: round; }
 
-/* Thumbs: portrait puts it in the sky, landscape in place of the strip. */
-.touch .repair { padding: 7px 12px 8px; }
-.touch .repair-head { font-size: 19px; min-height: 24px; }
-.ui .touch .repair-help { font-size: 16px; min-height: 25px; }
-.touch .repair-how { margin-right: auto; }
-.touch .repair-now { margin-right: auto; }
+/* A tall window with a mouse */
 @media (orientation: portrait) {
-  .hud .repair { top: 120px; right: auto; left: 50%; transform: translateX(-50%); width: min(420px, calc(100vw - 16px)); }
-  .hud:not(.touch) .repair { top: 140px; }
-}
-@media (orientation: landscape) {
-  .touch .repair { top: 8px; right: auto; left: 50%; transform: translateX(-50%); width: min(400px, calc(100vw - 440px)); padding: 5px 12px 6px; }
-  .touch .mech { margin: 2px 0; }
+  .hud:not(.touch) .repair { top: 140px; right: auto; left: 50%; transform: translateX(-50%); width: min(420px, calc(100vw - 16px)); }
 }
 @media (min-width: 1600px) and (min-height: 850px) {
   .hud:not(.touch) > .repair { zoom: 1.35; width: 460px; right: 60px; }

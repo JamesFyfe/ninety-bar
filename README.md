@@ -42,4 +42,5 @@ Phones and tablets get on-screen controls.
 - With `npx vite --port 5317` running, these drive the real game in Chrome with real key presses:
   - `node scripts/playthrough.mjs plains` plays a whole run. Also takes `dunes`, `highlands`, `lose`, and
     `rift 3 answer` or `rift 3 silence` for the endings.
+  - `node scripts/touch-stick.mjs` checks that the thumb stick always lets go.
   - `node scripts/ui-input.mjs` checks the controls, and `node scripts/ui-shots.mjs` pictures every screen.
