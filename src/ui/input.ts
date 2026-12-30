@@ -1,4 +1,4 @@
-// Keyboard and touch both write to `input`. Held fields change only on events, so scripted
+// Keyboard, controller (pad.ts) and touch all write to `input`. Held fields change only on events, so scripted
 // play-tests can write to `input` directly without being overwritten.
 import { clearInput, input, live, useApp } from '../runtime'
 import type { Dir } from '../game/types'
@@ -16,21 +16,30 @@ const DIR: Record<string, Dir> = {
 }
 const any = (...codes: string[]) => codes.some((c) => held.has(c))
 
-function applyHeld() {
-  input.throttle = (any('KeyW', 'ArrowUp') ? 1 : 0) - (any('KeyS', 'ArrowDown') ? 1 : 0)
-  input.steer = (any('KeyD', 'ArrowRight') ? 1 : 0) - (any('KeyA', 'ArrowLeft') ? 1 : 0)
-  input.action = any('Space', 'KeyE')
+/** What the controller is holding. Written by pad.ts. */
+export const padHeld = { throttle: 0, steer: 0, action: false }
+const DEAD = 0.16
+/** A stick at rest is never quite at zero. */
+export const deadzone = (v: number) => (Math.abs(v) < DEAD ? 0 : (v - Math.sign(v) * DEAD) / (1 - DEAD))
+const unit = (v: number) => Math.max(-1, Math.min(1, v))
+
+export function applyHeld() {
+  input.throttle = unit((any('KeyW', 'ArrowUp') ? 1 : 0) - (any('KeyS', 'ArrowDown') ? 1 : 0) + padHeld.throttle)
+  input.steer = unit((any('KeyD', 'ArrowRight') ? 1 : 0) - (any('KeyA', 'ArrowLeft') ? 1 : 0) + padHeld.steer)
+  input.action = any('Space', 'KeyE') || padHeld.action
   // While the question is up, left/right and ACTION answer it. Throttle still drives, so walking away works.
   if (chooser.open) { input.steer = 0; input.action = false }
 }
 /** Call when the question appears or goes: a key held from before must not answer it. */
 export function refreshInput() {
   held.delete('Space'); held.delete('KeyE')
+  padHeld.action = false
   applyHeld()
 }
 
 function release() {
   held.clear()
+  Object.assign(padHeld, { throttle: 0, steer: 0, action: false })
   chooser.held = false
   clearInput()
 }
@@ -38,6 +47,18 @@ function release() {
 export function pause() {
   const { screen, setScreen } = useApp.getState()
   if (screen === 'playing') setScreen('paused')
+}
+
+/** ACTION or a direction, just pressed. What it means depends on what is on screen. */
+export function press(act: boolean, dir?: Dir) {
+  if (chooser.open) {
+    if (dir === 'left') pickChoice('answer')
+    if (dir === 'right') pickChoice('silence')
+    if (act) chooser.held = true
+  } else if (live.run.repair) {
+    if (act) input.repairStrike = true
+    input.repairKey = dir ?? input.repairKey
+  }
 }
 
 /** What is left for menus here: leaving the pause screen, and Enter for the main button. Everything else
@@ -60,15 +81,7 @@ function onKeyDown(e: KeyboardEvent) {
   e.preventDefault()
   if (e.repeat) return
   held.add(e.code)
-  const act = e.code === 'Space' || e.code === 'KeyE'
-  if (chooser.open) {
-    if (DIR[e.code] === 'left') pickChoice('answer')
-    if (DIR[e.code] === 'right') pickChoice('silence')
-    if (act) chooser.held = true
-  } else if (live.run.repair) {
-    if (act) input.repairStrike = true
-    input.repairKey = DIR[e.code] ?? input.repairKey
-  }
+  press(e.code === 'Space' || e.code === 'KeyE', DIR[e.code])
   if (e.code === 'Digit1' || e.code === 'Numpad1') input.tool = 0
   if (e.code === 'Digit2' || e.code === 'Numpad2') input.tool = 1
   if (e.code === 'KeyR') input.repairToggle = true

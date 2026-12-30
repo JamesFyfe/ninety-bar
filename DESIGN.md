@@ -92,6 +92,9 @@ banked by kite. Curios are kept either way. First-release saves carry over.
 W/S or up/down throttle, A/D or left/right steer, Space or E = ACTION, R = repair, F = flush, Q = drop,
 1 and 2 = tools, Esc or P = pause, M = sound. While repairing: Space strikes and clamps, A/D or left/right
 steer bleed and tune, arrows or WASD answer the teeth. On-screen controls on touch devices.
+Controller: left stick or d-pad steers and answers the teeth, RT/LT throttle, A = ACTION, X = repair, Y = flush,
+B = drop (or leave a repair), LB/RB = tools, Menu = pause, View = sound. `ui/pad.ts` reads it, `ui/device.ts` knows
+which controls are in use; write hints with `ui/Key.tsx` so they name the right button.
 
 ## Code map and ownership
 | Path | What |

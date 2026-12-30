@@ -42,6 +42,11 @@
 .touch .escape { padding: 1px 16px 5px 10px; }
 .touch .escape-metres { font-size: 27px; }
 
+/* With a controller there are no thumb pads to show the tools. */
+.tools-corner { right: var(--edge); bottom: var(--foot); }
+.tools-corner .tools { height: auto; grid-auto-rows: auto; }
+.tools-corner .tool-face { min-height: 34px; }
+
 /* The question: words above the rover, answers under it, nothing else asking for attention. */
 .touch.choosing > :is(.strip, .clock, .rack, .job, .prompt, .radio) { display: none; }
 .touch .question { display: contents; }

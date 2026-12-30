@@ -4,9 +4,8 @@ import type { Dir, GameState } from '../game/types'
 import { DropIcon, FlushIcon, RepairIcon, ToolIcon } from './icons'
 import { firstBroken, FLUSH_COST, isChoosing, TOOL_NAME } from './labels'
 import { toolState } from './Tools'
+import { applyHeld, deadzone } from './input'
 import { useThumb } from './useThumb'
-
-const DEAD = 0.16
 
 function Stick({ mode }: { mode: 'drive' | 'dial' | 'idle' }) {
   const base = useRef<HTMLDivElement>(null)
@@ -19,9 +18,8 @@ function Stick({ mode }: { mode: 'drive' | 'dial' | 'idle' }) {
     let y = (clientY - box.top - r) / (r * 0.72)
     const len = Math.hypot(x, y)
     if (len > 1) { x /= len; y /= len }
-    const ease = (v: number) => (Math.abs(v) < DEAD ? 0 : (v - Math.sign(v) * DEAD) / (1 - DEAD))
-    input.steer = ease(x)
-    input.throttle = -ease(y)
+    input.steer = deadzone(x)
+    input.throttle = -deadzone(y)
     if (knob.current) knob.current.style.transform = `translate(${x * r * 0.6}px, ${y * r * 0.6}px)`
   }
   useThumb(base, {
@@ -61,7 +59,7 @@ function mainWord(run: GameState): string | null {
 }
 
 export function Touch({ run }: { run: GameState }) {
-  useEffect(() => () => { input.steer = input.throttle = 0; input.action = false }, [])
+  useEffect(() => applyHeld, []) // on leaving, only what keys or a controller hold still counts
   if (run.phase !== 'surface' && run.phase !== 'descent') return null
   const surface = run.phase === 'surface'
   const game = run.repair?.kind

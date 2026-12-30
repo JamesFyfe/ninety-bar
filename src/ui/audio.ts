@@ -232,7 +232,8 @@ function onEvent(e: GameEvent) {
   }
 }
 
-function unlock() {
+/** Browsers keep sound off until the player does something. Call when they do. */
+export function unlock() {
   const synth = openSynth()
   openVoices(synth)
   if (synth.ctx.state !== 'running' && !document.hidden) void synth.ctx.resume()

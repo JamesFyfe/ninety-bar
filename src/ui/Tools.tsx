@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import { TOOL_EFFECTS, TOOL_RULES } from '../game/config'
 import type { GameState, ToolState } from '../game/types'
+import { Key } from './Key'
 import { ToolIcon } from './icons'
 import { TOOL_NAME } from './labels'
 
@@ -27,7 +28,7 @@ export function ToolSlots({ run }: { run: GameState }) {
           <div key={t.id} className={`tool plate ${s.active ? 'active' : s.ready ? 'ready' : ''} ${s.spent ? 'spent' : ''}`} style={s.style} role="img" aria-label={s.label}>
             <span className="tool-face"><ToolIcon id={t.id} size={30} /><i className="sweep" /></span>
             <span className="tool-foot">
-              <kbd>{i + 1}</kbd>
+              <Key k={String(i + 1)} />
               {s.spent ? 'Used' : t.cooldown > 0 && !s.active ? `${Math.ceil(t.cooldown)} s` : TOOL_NAME[t.id]}
             </span>
           </div>

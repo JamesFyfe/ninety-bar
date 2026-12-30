@@ -7,6 +7,7 @@ import { playPick } from './audio'
 import { chooser, HOLD, pickChoice, resetChooser } from './chooser'
 import { useFrameLoop } from './hooks'
 import { refreshInput } from './input'
+import { Key } from './Key'
 import { useThumb } from './useThumb'
 
 const ORDER: Ending[] = ['answer', 'silence']
@@ -49,7 +50,7 @@ export function Question({ touch }: { touch: boolean }) {
           <Answer key={id} id={id} touch={touch} hold={(el) => { cards.current[i] = el }} />
         ))}
       </div>
-      <p className="question-help plate">{touch ? 'Hold one to choose' : <><kbd>←</kbd><kbd>→</kbd> then hold <kbd>Space</kbd></>}</p>
+      <p className="question-help plate">{touch ? 'Hold one to choose' : <><kbd>←</kbd><kbd>→</kbd> then hold <Key k="Space" /></>}</p>
     </div>
   )
 }

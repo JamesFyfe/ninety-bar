@@ -8,6 +8,8 @@ import type { GameEvent, GameState, PartId, RegionId, ToolId, Vec2 } from '../ga
 import { live, onGameEvent } from '../runtime'
 import { CURIOS } from '../story'
 import { BRAKE_ALTITUDE } from './DescentHud'
+import { usePadNames } from './device'
+import { Key } from './Key'
 import { firstBroken, FLUSH_COST, isChoosing, isEscaping, PART_NAME, TOOL_NAME } from './labels'
 import { hasLearned, learn } from './learned'
 
@@ -16,8 +18,6 @@ interface Line {
   /** a hint that has no deed to retire it: gone for good after this many seconds on screen */
   forSeconds?: number
 }
-
-const Key = ({ k, t, touch }: { k: string; t: string; touch: boolean }) => <kbd>{touch ? t : k}</kbd>
 
 /** Surface time at which each part last broke. A breakage shouts for a moment, then asks quietly. */
 const brokeAt: Partial<Record<PartId, number>> = {}
@@ -146,11 +146,11 @@ const ARRIVAL: Partial<Record<RegionId, string>> = {
   rift: 'Downhill all the way in, uphill all the way home',
 }
 
-function hintLine(run: GameState, touch: boolean): Line | null {
+function hintLine(run: GameState, touch: boolean, stick: boolean): Line | null {
   const want = (id: string, when: boolean, body: ReactNode, forSeconds?: number): Line | null =>
     (when && !hasLearned(id) ? { id, body, forSeconds } : null)
   if (run.phase === 'descent') {
-    return want('steer', true, touch ? <>Steer with the stick, stay over the pad</> : <>Steer with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>, stay over the pad</>)
+    return want('steer', true, stick ? <>Steer with the stick, stay over the pad</> : <>Steer with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>, stay over the pad</>)
   }
   if (run.phase !== 'surface' || run.repair || isChoosing(run) || isEscaping(run)) return null
   const { rover, cargo } = run
@@ -162,7 +162,7 @@ function hintLine(run: GameState, touch: boolean): Line | null {
     const key = when && toolKey(run, id, touch)
     return key ? want(`tool-${id}`, true, <>{key} {text}</>) : null
   }
-  return want('drive', true, touch ? <>Push the stick to drive</> : <>Drive with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></>)
+  return want('drive', true, stick ? <>Push the stick to drive</> : <>Drive with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></>)
     ?? want('flush', run.heat >= HEAT.critical - 20 && run.coolant >= FLUSH_COST, <>Heat only climbs. <Key k="F" t="Flush" touch={touch} /> spends coolant to drop it</>)
     ?? want('lightning', run.bolts.length > 0, 'Lightning marks its circle first. Be somewhere else', 5)
     ?? want(`at-${run.region}`, run.region in ARRIVAL, ARRIVAL[run.region], 6)
@@ -196,6 +196,7 @@ function noticeFor(e: GameEvent, run: GameState): string | null {
 }
 
 export function Prompt({ run, touch }: { run: GameState; touch: boolean }) {
+  const pad = !!usePadNames()
   const homeSince = useRef(0)
   const timed = useRef({ id: '', since: 0 })
   const [notice, setNotice] = useState<string | null>(null)
@@ -215,7 +216,7 @@ export function Prompt({ run, touch }: { run: GameState; touch: boolean }) {
   const context = contextLine(run, touch)
   const line = context?.urgent || context?.progress !== undefined ? context
     : notice && run.phase === 'surface' && !run.repair && !isChoosing(run) ? { id: 'notice', body: notice } as Line
-      : context ?? hintLine(run, touch)
+      : context ?? hintLine(run, touch, touch || pad)
 
   // Retire hints when the player has done the thing, or has had time to read it.
   useEffect(() => {

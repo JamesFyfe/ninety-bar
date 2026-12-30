@@ -81,7 +81,7 @@ export function Title({ touch }: { touch: boolean }) {
               <span className="confirm" role="alertdialog" aria-label="Erase progress?">
                 Erase everything and start the story again?
                 <Button quiet onClick={() => { resetProgress(); setConfirming(false) }}>Erase</Button>
-                <Button quiet onClick={() => setConfirming(false)}>Keep</Button>
+                <Button quiet focus onClick={() => setConfirming(false)}>Keep</Button>
               </span>
             ) : <Button quiet onClick={() => setConfirming(true)}>Reset progress</Button>}
           </div>

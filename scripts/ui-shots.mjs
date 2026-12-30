@@ -2,6 +2,7 @@
 // Screenshots each UI state at each size into .shots/ui-STATE-SIZE.png. A "t" suffix emulates a touch device.
 // "run" is every state inside a run, "all" adds the screens around it. A page walks through many states.
 // NOTCH=1 adds the safe areas of a phone with a notch and a home bar.
+// PAD=1 pretends a controller is in use, so hints show its buttons.
 // NO_WORLD=1 leaves the 3D world out, for when only the interface is in question.
 import { chromium } from 'playwright'
 
@@ -82,6 +83,15 @@ const walk = async ([size, states]) => {
   await page.goto(process.env.URL ?? 'http://localhost:5317')
   await page.waitForFunction(() => window.__nb, null, { timeout: 8000 })
   await page.waitForTimeout(500)
+  if (process.env.PAD) {
+    await page.evaluate(() => {
+      const pad = { id: 'Xbox', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }
+      navigator.getGamepads = () => [pad]
+      pad.buttons[13] = { pressed: true, value: 1 }
+      setTimeout(() => { pad.buttons[13] = { pressed: false, value: 0 } }, 100)
+    })
+    await page.waitForTimeout(200)
+  }
   for (name of states) {
     await page.evaluate(`(()=>{${STATES[name]}})()`)
     await page.waitForTimeout(name === 'title' ? 1500 : 720)

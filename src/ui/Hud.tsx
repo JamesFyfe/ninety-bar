@@ -8,7 +8,7 @@ import { EscapeBanner, Question } from './Heart'
 import { JobLine } from './JobLine'
 import { Dial, type Mood } from './Dial'
 import { HeadingStrip } from './HeadingStrip'
-import { clockText, useRun } from './hooks'
+import { clockText, useCoarse, useRun } from './hooks'
 import { PartIcon, PauseIcon, SampleIcon } from './icons'
 import { pause } from './input'
 import { CAST } from '../story'
@@ -24,14 +24,15 @@ const hullMood = (f: number): Mood => (f <= 0.25 ? 'dying' : f <= 0.5 ? 'warn' :
 
 export function Hud({ touch }: { touch: boolean }) {
   const run = useRun()
+  const small = useCoarse() // laid out for a phone or tablet, even while its thumb controls are away
   const runId = useApp((s) => s.runId)
   const choosing = isChoosing(run)
   const state = `${run.repair ? 'repairing' : ''} ${choosing ? 'choosing' : ''} ${isEscaping(run) ? 'escaping' : ''} ${run.quake > 0 ? 'quaking' : ''}`
   return (
-    <div className={`hud ${touch ? 'touch' : ''} phase-${run.phase} ${state}`}>
+    <div className={`hud ${small ? 'touch' : ''} phase-${run.phase} ${state}`}>
       <Danger key={runId} run={run} />
       {run.phase === 'descent' && <DescentHud run={run} />}
-      {run.phase === 'surface' && <Surface run={run} touch={touch} />}
+      {run.phase === 'surface' && <Surface run={run} small={small} />}
       {run.phase === 'ascent' && <p className="ending plate">Lifting off</p>}
       {run.phase === 'escaped' && <p className="ending plate">Clear of the clouds</p>}
       {run.phase === 'lost' && <p className="ending plate lost">{run.lossCause === 'cooked' ? 'Cooked' : 'Crushed'}</p>}
@@ -40,6 +41,7 @@ export function Hud({ touch }: { touch: boolean }) {
       <Radio />
       <Prompt key={`p${runId}`} run={run} touch={touch} />
       {touch && <Touch run={run} />}
+      {small && !touch && run.phase === 'surface' && !choosing && run.tools.length > 0 && <div className="tools-corner"><ToolSlots run={run} /></div>}
       {touch && run.phase !== 'lost' && run.phase !== 'escaped' && <button className="pause-button plate" onClick={pause} aria-label="Pause"><PauseIcon /></button>}
     </div>
   )
@@ -55,7 +57,7 @@ function Radio() {
   )
 }
 
-function Surface({ run, touch }: { run: GameState; touch: boolean }) {
+function Surface({ run, small }: { run: GameState; small: boolean }) {
   const hull = run.hull / run.maxHull
   return (
     <>
@@ -83,7 +85,7 @@ function Surface({ run, touch }: { run: GameState; touch: boolean }) {
         </ul>
       </div>
       <div className="cluster right">
-        {!touch && <ToolSlots run={run} />}
+        {!small && <ToolSlots run={run} />}
         <Coolant value={run.coolant} max={run.maxCoolant} />
         <Dial label="Heat" value={Math.round(run.heat)} mood={heatMood(run.heat)} read={() => live.run.heat / 100} dangerFrom={0.92} dangerTo={1} />
       </div>

@@ -1,4 +1,5 @@
-// Usage: node scripts/ui-input.mjs   Drives the real UI with real key, touch and focus events.
+// Usage: node scripts/ui-input.mjs   Drives the real UI with real key, touch and focus events, and a pretend controller.
+// Name one or more groups (controller,games,sound,touch,keyboard) to run only those.
 // NO_WORLD=1 leaves the 3D world out.
 import { chromium } from 'playwright'
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] })
@@ -241,6 +242,138 @@ async function touch() {
   await page.context().close()
 }
 
+/** A controller as the browser would report it. `pad(code)` changes it, with b(n, on) for buttons and a for the axes. */
+async function controller() {
+  const page = await open()
+  const pad = (code) => page.evaluate(`(()=>{const p=window.pad??={id:'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)',index:0,connected:true,mapping:'standard',axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
+    navigator.getGamepads=()=>[p];const a=p.axes,b=(n,on)=>{p.buttons[n]={pressed:!!on,value:+on}};${code}})()`)
+  const frames = () => page.waitForTimeout(70)
+  const tap = async (n) => { await pad(`b(${n},1)`); await frames(); await pad(`b(${n},0)`); await frames() }
+  const [A, B, X, Y, LB, RB, LT, RT, BACK, START] = Array.from({ length: 10 }, (_, i) => i), WAY = { up: 12, down: 13, left: 14, right: 15 }
+  const now = () => get(page, `({...window.__nb.input})`)
+  const focus = () => get(page, `document.activeElement.textContent`)
+
+  await pad(``)
+  check('a controller lying still changes nothing', !(await page.locator('.with-pad').count()))
+  await tap(WAY.down)
+  check('d-pad moves focus and shows it', /Sound/.test(await focus()) && await get(page, `getComputedStyle(document.activeElement).outlineStyle`) === 'solid', await focus())
+  check('controls name the buttons', /RT.*LT/.test(await page.locator('.controls').textContent()))
+  await tap(WAY.up); await tap(A)
+  check('A goes to the station', await screen(page) === 'station')
+  await get(page, `window.__nb.useApp.setState((s)=>({meta:{...s.meta,credits:130}}))`)
+  await page.waitForTimeout(500)
+  const tab = () => page.locator('.tab[aria-current]').textContent()
+  const first = await tab()
+  await tap(RB)
+  check('RB turns the page', await tab() !== first && await focus() === await tab(), await tab())
+  await tap(LB)
+  check('LB turns it back', await tab() === first)
+  for (let i = 0; i < 6 && !/Workshop/.test(await tab()); i++) await tap(RB)
+  // Spend down to where the button under focus goes dead, then keep pressing.
+  await page.locator('.buy:not([disabled])').first().focus({ timeout: 3000 })
+  for (let i = 0; i < 3; i++) await tap(A)
+  check('buying the last thing in reach does not launch the rover', await screen(page) === 'station' && await get(page, `window.__nb.useApp.getState().meta.credits`) < 130, await screen(page))
+  await pad(`a[3]=1`); await page.waitForTimeout(500); await pad(`a[3]=0`)
+  check('right stick scrolls', await page.locator('.panel').evaluate((e) => e.scrollTop) > 50)
+  await tap(B)
+  check('B goes back', await screen(page) === 'title')
+  await tap(START); await tap(START)
+  check('Menu presses the main button', await screen(page) === 'playing')
+
+  await ground(page)
+  await pad(`a[0]=.05;a[1]=-.1`); await frames()
+  let i = await now()
+  check('dead zone', i.throttle === 0 && i.steer === 0, i)
+  await pad(`a[0]=.6;a[1]=-1;b(0,1)`); await frames()
+  i = await now()
+  check('stick and A', i.throttle === 1 && i.steer > 0.4 && i.steer < 0.6 && i.action, i)
+  await pad(`a[0]=0;a[1]=0;b(0,0);b(6,.5)`); await frames()
+  i = await now()
+  check('left trigger reverses gently', i.throttle < -0.3 && i.throttle > -0.5 && !i.action, i)
+  await pad(`b(6,0)`); await get(page, `window.edges=[]`)
+  for (const n of [Y, B, X, LB, RB]) await tap(n)
+  check('face and shoulder buttons', await edges(page) === 'flush,drop,repairToggle,tool:0,tool:1', await edges(page))
+  await pad(`a[1]=-1;b(0,1)`); await frames(); await tap(START)
+  check('Menu pauses and lets go', await screen(page) === 'paused' && (await now()).throttle === 0)
+  check('a stick held from driving does not move focus', await focus() === 'Resume', await focus())
+  await tap(B); await frames()
+  i = await now()
+  check('B resumes; the stick counts at once, a held A does not', await screen(page) === 'playing' && i.throttle === 1 && !i.action, i)
+  await pad(`a[1]=0;b(0,0)`); await frames()
+  await page.keyboard.down('w'); await frames()
+  check('keys take over', (await now()).throttle === 1 && !(await page.locator('.with-pad').count()))
+  await page.keyboard.up('w')
+
+  const start = async (part, cls) => {
+    await breakPart(page, part)
+    await tap(X)
+    check(`${part}: X opens it`, await until(page, `!!document.querySelector('.fix-${cls}')`, 1500))
+  }
+  const fixed = (part) => until(page, `!window.__nb.live.run.parts.${part}.broken`, 2500)
+  const mending = () => get(page, `!!window.__nb.live.run.repair`)
+  await start('motor', 'timing')
+  check('help names A', /A/.test(await page.locator('.repair-how kbd').textContent()))
+  for (let n = 0; n < 6 && await mending(); n++) {
+    await until(page, `(()=>{const r=window.__nb.live.run.repair;return !r||(r.needle>r.zoneStart+.03&&r.needle<r.zoneStart+.13)})()`)
+    await tap(A)
+  }
+  check('motor: A strikes', await fixed('motor'))
+  await start('seal', 'clamp')
+  for (let n = 0; n < 6 && await mending(); n++) {
+    await pad(`b(0,1)`); await until(page, `(()=>{const r=window.__nb.live.run.repair;return !r||r.pressure>=r.lo+.04})()`, 3000)
+    await pad(`b(0,0)`); await page.waitForTimeout(280)
+  }
+  check('seal: held A clamps', await fixed('seal'))
+  for (const [part, cls, want] of [['cooler', 'bleed', 'r.band-r.bubble'], ['antenna', 'tune', 'r.target-r.dial']]) {
+    await start(part, cls)
+    for (const end = Date.now() + 12000; Date.now() < end && await mending();) {
+      await pad(`const r=window.__nb.live.run.repair;const g=r?${want}:0;a[0]=Math.abs(g)<.03?0:Math.max(-1,Math.min(1,g*9))`)
+      await page.waitForTimeout(16)
+    }
+    await pad(`a[0]=0`)
+    check(`${part}: the stick finishes it`, await fixed(part))
+  }
+  await start('drill', 'teeth')
+  const row = await get(page, `window.edges=[],window.__nb.live.run.repair.sequence`)
+  const lean = { up: 'a[1]=-1', down: 'a[1]=1', left: 'a[0]=-1', right: 'a[0]=1' }
+  for (let n = 0; n < row.length; n++) {
+    if (n % 2) { await tap(WAY[row[n]]); continue }
+    await pad(`${lean[row[n]]}`); await frames(); await pad(`a[0]=a[1]=0`); await frames()
+  }
+  check('drill: d-pad and stick answer once each', await fixed('drill') && await edges(page) === row.map((d) => `repairKey:${d}`).join(), await edges(page))
+  await start('motor', 'timing')
+  await get(page, `window.edges=[]`); await tap(B)
+  check('B leaves a repair and drops nothing', !await mending() && await edges(page) === 'repairToggle', await edges(page))
+
+  await ground(page, 'rift', `r.rover.x=r.heart.x+4;r.rover.z=r.heart.z;r.heart.progress=.97;`)
+  await pad(`b(0,1)`)
+  check('heart opens to a question', await until(page, `!!document.querySelector('.question')`, 3000))
+  await page.waitForTimeout(1200); await tap(WAY.right); await page.waitForTimeout(1200)
+  check('the A that opened it does not answer it', await get(page, `window.__nb.live.run.heart.stage`) === 'waiting')
+  await pad(`b(0,0)`); await frames(); await tap(WAY.left); await pad(`b(0,1)`)
+  check('left and a hold answers', await until(page, `window.__nb.live.run.heart.stage==='answer'`, 2500))
+  await pad(`b(0,0)`)
+
+  await pad(`p.id='DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)'`)
+  await page.keyboard.press('Shift'); await tap(START)
+  check('PlayStation names', /Options/.test(await page.locator('.controls').textContent()))
+  await tap(START)
+  await get(page, `window.dispatchEvent(Object.assign(new Event('gamepaddisconnected'),{gamepad:window.pad}))`)
+  check('losing the controller pauses', await screen(page) === 'paused')
+  await page.context().close()
+
+  // A phone with a controller: the thumb controls get out of the way and come back.
+  const phone = await open({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true })
+  await ground(phone)
+  await phone.evaluate(() => { window.pad = { id: 'x', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; navigator.getGamepads = () => [window.pad]; window.pad.axes[1] = -1 })
+  await phone.waitForTimeout(250)
+  check('thumb stick hides and the controller still drives', await phone.locator('.stick').count() === 0 && await get(phone, `window.__nb.input.throttle`) === 1)
+  await phone.evaluate(() => { window.pad.axes[1] = 0 }); await phone.waitForTimeout(100)
+  await phone.touchscreen.tap(400, 200); await phone.waitForTimeout(150)
+  check('a touch brings it back', await phone.locator('.stick').count() === 1)
+  await phone.context().close()
+}
+
 async function sound() {
   const page = await open()
   await ground(page)
@@ -313,7 +446,7 @@ async function sound() {
   await page.context().close()
 }
 // Three pages at a time.
-const jobs = [games, sound, touch, keyboard]
+const jobs = [controller, games, sound, touch, keyboard].filter((job) => !process.argv[2] || process.argv[2].split(',').includes(job.name))
 await Promise.all(Array.from({ length: 3 }, async () => {
   while (jobs.length) { const job = jobs.shift(); await job().catch((e) => check(`${job.name} ran to the end`, false, e.message.slice(0, 300))) }
 }))

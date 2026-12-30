@@ -1,9 +1,10 @@
 import { useEffect } from 'react'
 import { useApp } from '../runtime'
 import { installAudio } from './audio'
-import { useCoarse } from './hooks'
+import { usePadNames, useTouch } from './device'
 import { Hud } from './Hud'
 import { installInput } from './input'
+import { installPad } from './pad'
 import { installPromptMemory } from './Prompt'
 import { installRadio } from './radio'
 import { Pause } from './screens/Pause'
@@ -19,14 +20,15 @@ import './screens.css'
 
 export function Ui() {
   const screen = useApp((s) => s.screen)
-  const touch = useCoarse()
+  const touch = useTouch()
+  const pad = usePadNames()
   useEffect(() => {
-    const stops = [installInput(), installAudio(), installPromptMemory(), installRadio()]
+    const stops = [installInput(), installPad(), installAudio(), installPromptMemory(), installRadio()]
     return () => stops.forEach((stop) => stop())
   }, [])
 
   return (
-    <div className="ui">
+    <div className={`ui ${pad ? 'with-pad' : ''}`}>
       {screen === 'playing' && <Hud touch={touch} />}
       {screen === 'title' && <Title touch={touch} />}
       {screen === 'paused' && <Pause touch={touch} />}

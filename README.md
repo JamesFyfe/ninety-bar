@@ -17,18 +17,23 @@ npm install
 npm run dev
 ```
 
-| Key | Does |
-|---|---|
-| W A S D or arrows | Drive and steer |
-| Space or E | Brake (descent), drill, launch |
-| R | Stop, then repair the broken part. Each part shows its own keys |
-| 1 and 2 | Use a tool |
-| F | Flush coolant to drop heat |
-| Q | Drop the least valuable sample |
-| Esc or P | Pause |
-| M | Sound on or off |
+| Key | Controller | Does |
+|---|---|---|
+| W A S D or arrows | Left stick or d-pad. RT and LT also go forward and back | Drive and steer |
+| Space or E | A | Brake (descent), drill, launch |
+| R | X | Stop, then repair the broken part. Each part shows its own keys |
+| 1 and 2 | LB and RB | Use a tool |
+| F | Y | Flush coolant to drop heat |
+| Q | B | Drop the least valuable sample |
+| Esc or P | Menu | Pause |
+| M | View | Sound on or off |
 
 At the station, G starts the descent and 1 to 6 switch tabs.
+
+Any controller the browser knows works, and hints switch to its own button names (Xbox, PlayStation or
+Nintendo) as soon as you use it. In the menus: d-pad or left stick to move, A to press, B to go back, LB and RB
+for the station's tabs, right stick to scroll, Menu for the main button. Browsers keep sound off until
+you click or press a key once.
 
 Phones and tablets get on-screen controls.
 

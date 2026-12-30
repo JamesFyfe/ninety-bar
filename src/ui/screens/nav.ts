@@ -1,15 +1,40 @@
-// Moving around the menus with the keyboard. These listeners run before the general ones in ui/input.ts.
+// Moving around the menus with the keyboard, or a controller, which sends the same keys (ui/pad.ts). These listeners run before the general ones in ui/input.ts.
 import { useEffect, useRef } from 'react'
 
 type Way = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight'
 const isWay = (code: string): code is Way => code.startsWith('Arrow')
 
+const allButtons = () => [...document.querySelectorAll<HTMLButtonElement>('.screen button:not([disabled])')].filter((b) => b.offsetParent)
+
+/** Where focus last was. Buying the last of something removes or disables its button, and focus with it. */
+let place: { screen: Element; box: DOMRect } | null = null
+function remember(b: HTMLButtonElement) {
+  const screen = b.closest('.screen')
+  if (screen) place = { screen, box: b.getBoundingClientRect() }
+}
+const placeOnScreen = () => (place?.screen.isConnected ? place.box : null)
+
+/** The button that has focus and can be pressed. */
+export function focusedButton(): HTMLButtonElement | null {
+  const b = allButtons().find((b) => b === document.activeElement) ?? null
+  if (b) remember(b)
+  return b
+}
+/** Picks focus up again beside where it was lost, or on the main button. */
+export function focusNear() {
+  const buttons = allButtons(), box = placeOnScreen()
+  const away = (b: HTMLButtonElement) => { const r = b.getBoundingClientRect(); return Math.hypot(r.left - box!.left, r.top - box!.top) }
+  const next = box ? buttons.sort((a, b) => away(a) - away(b))[0] : buttons.find((b) => b.dataset.primary) ?? buttons[0]
+  next?.focus()
+  if (next) remember(next)
+}
+
 /** Moves focus to the nearest button that way on the page, so arrows follow what you see. */
 function moveFocus(way: Way) {
-  const buttons = [...document.querySelectorAll<HTMLButtonElement>('.screen button:not([disabled])')].filter((b) => b.offsetParent)
-  const from = document.activeElement
-  if (!(from instanceof HTMLButtonElement) || !buttons.includes(from)) { (buttons.find((b) => b.dataset.primary) ?? buttons[0])?.focus(); return }
-  const a = from.getBoundingClientRect()
+  const buttons = allButtons()
+  const from = focusedButton()
+  const a = from?.getBoundingClientRect() ?? placeOnScreen()
+  if (!a) { focusNear(); return }
   const sideways = way === 'ArrowLeft' || way === 'ArrowRight'
   const sign = way === 'ArrowDown' || way === 'ArrowRight' ? 1 : -1
   let best: HTMLButtonElement | null = null
@@ -27,6 +52,7 @@ function moveFocus(way: Way) {
   }
   best?.focus()
   best?.scrollIntoView({ block: 'nearest' })
+  if (best) remember(best)
 }
 
 /** Arrow keys move between buttons; `onKey` sees every other key first and returns true if it used it. */

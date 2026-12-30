@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { GameState, PartId, Repair } from '../game/types'
 import { onGameEvent } from '../runtime'
+import { usePadNames } from './device'
+import { Key } from './Key'
 import { PartIcon } from './icons'
 import { PART_NAME } from './labels'
 import { hasLearned } from './learned'
@@ -14,13 +16,15 @@ import { Tune } from './repairs/Tune'
 const BOW = 520 // ms the finished mechanism stays up
 
 const Arrows = () => <><kbd>←</kbd><kbd>→</kbd></>
+const Space = () => <Key k="Space" />
+type Hands = { touch: boolean; /** thumb stick or controller: no arrow keys to show */ stick: boolean }
 /** `first` is said the first time a mechanism turns up, `again` once it has been mended before. */
-const HELP: Record<Repair['kind'], (touch: boolean) => { first: ReactNode; again: ReactNode }> = {
-  clamp: (t) => ({ first: <>Hold {t ? <kbd>Clamp</kbd> : <kbd>Space</kbd>}, let go in the amber</>, again: t ? <>Hold, let go in the amber</> : <>Hold <kbd>Space</kbd></> }),
-  bleed: (t) => ({ first: <>{t ? 'Stick:' : <Arrows />} keep the bubble in the collars</>, again: t ? 'Keep it in the collars' : <Arrows /> }),
-  timing: (t) => ({ first: <>{t ? <>Tap <kbd>Strike</kbd></> : <kbd>Space</kbd>} when the cog is over the gap</>, again: t ? 'Strike over the gap' : <kbd>Space</kbd> }),
-  teeth: (t) => ({ first: <>{t ? 'Tap' : 'Press'} the way each tooth points</>, again: t ? 'The way they point' : <><kbd>↑</kbd><kbd>↓</kbd><Arrows /></> }),
-  tune: (t) => ({ first: <>{t ? 'Stick:' : <Arrows />} lay one wave on the other</>, again: t ? 'One wave on the other' : <Arrows /> }),
+const HELP: Record<Repair['kind'], (hands: Hands) => { first: ReactNode; again: ReactNode }> = {
+  clamp: ({ touch }) => ({ first: <>Hold {touch ? <kbd>Clamp</kbd> : <Space />}, let go in the amber</>, again: touch ? <>Hold, let go in the amber</> : <>Hold <Space /></> }),
+  bleed: ({ stick }) => ({ first: <>{stick ? 'Stick:' : <Arrows />} keep the bubble in the collars</>, again: stick ? 'Keep it in the collars' : <Arrows /> }),
+  timing: ({ touch }) => ({ first: <>{touch ? <>Tap <kbd>Strike</kbd></> : <Space />} when the cog is over the gap</>, again: touch ? 'Strike over the gap' : <Space /> }),
+  teeth: ({ touch, stick }) => ({ first: <>{touch ? 'Tap' : 'Press'} the way each tooth points</>, again: stick ? 'The way they point' : <><kbd>↑</kbd><kbd>↓</kbd><Arrows /></> }),
+  tune: ({ stick }) => ({ first: <>{stick ? 'Stick:' : <Arrows />} lay one wave on the other</>, again: stick ? 'One wave on the other' : <Arrows /> }),
 }
 
 function Mechanism({ repair }: { repair: Repair }) {
@@ -59,11 +63,12 @@ function pips(repair: Repair, done: boolean): [number, number] | null {
 }
 
 function RepairOverlay({ repair, touch, done }: { repair: Repair; touch: boolean; done: boolean }) {
+  const pad = !!usePadNames()
   const [known] = useState(() => hasLearned(`fix-${repair.kind}`))
   const frame = useRef<HTMLDivElement>(null)
   const part: PartId = repair.part
   const count = pips(repair, done)
-  const help = HELP[repair.kind](touch)
+  const help = HELP[repair.kind]({ touch, stick: touch || pad })
 
   useEffect(() => onGameEvent((e) => {
     if (e.type !== 'repairMiss' && e.type !== 'repairHit') return
@@ -90,7 +95,7 @@ function RepairOverlay({ repair, touch, done }: { repair: Repair; touch: boolean
         {done ? <strong>Fixed</strong> : <>
           <span className="repair-how">{known ? help.again : help.first}</span>
           {repair.kind === 'clamp' && <strong className="repair-now">Let go</strong>}
-          {!touch && <span className="repair-leave"><kbd>R</kbd> leave</span>}
+          {!touch && <span className="repair-leave"><Key k="R" /> leave</span>}
         </>}
       </p>
     </div>

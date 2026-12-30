@@ -3,14 +3,15 @@ import { actOf, STORY_KIND, storyFoundIn } from '../../game/regions'
 import type { Meta, RegionId } from '../../game/types'
 import { ACT_TITLE } from '../../story'
 import { playClick, toggleMute, useMuted } from '../audio'
+import { usePadNames, type PadButton } from '../device'
 import { SoundIcon } from '../icons'
 
-/** A menu button. The primary one takes focus when its screen opens, so Enter just works. */
-export function Button({ children, onClick, primary, quiet, disabled, label }: {
-  children: ReactNode; onClick: () => void; primary?: boolean; quiet?: boolean; disabled?: boolean; label?: string
+/** A menu button. The primary one takes focus when its screen opens, so Enter just works. `focus` takes it without being primary. */
+export function Button({ children, onClick, primary, focus, quiet, disabled, label }: {
+  children: ReactNode; onClick: () => void; primary?: boolean; focus?: boolean; quiet?: boolean; disabled?: boolean; label?: string
 }) {
   const ref = useRef<HTMLButtonElement>(null)
-  useEffect(() => { if (primary) ref.current?.focus({ preventScroll: true }) }, [primary])
+  useEffect(() => { if (primary || focus) ref.current?.focus({ preventScroll: true }) }, [primary, focus])
   return (
     <button ref={ref} type="button" className={`btn ${primary ? 'primary' : ''} ${quiet ? 'quiet' : ''}`} disabled={disabled}
       aria-label={label} data-primary={primary || undefined} onClick={() => { playClick(); onClick() }}>
@@ -38,6 +39,17 @@ const KEYS: [string[], string][] = [
   [['Esc'], 'Pause'],
   [['M'], 'Sound'],
 ]
+const PAD: [(PadButton | 'Left stick')[], string][] = [
+  [['Left stick'], 'Drive and steer'],
+  [['rt', 'lt'], 'Forward, reverse'],
+  [['a'], 'Drill, launch, brake'],
+  [['x'], 'Repair'],
+  [['y'], 'Flush heat'],
+  [['b'], 'Drop a sample'],
+  [['lb', 'rb'], 'Tools'],
+  [['start'], 'Pause'],
+  [['back'], 'Sound'],
+]
 const TOUCHES: [string[], string][] = [
   [['Stick'], 'Drive and steer'],
   [['Drill'], 'Hold to drill, launch or brake'],
@@ -46,11 +58,15 @@ const TOUCHES: [string[], string][] = [
   [['Drop'], 'Drop the least valuable sample'],
 ]
 export function Controls({ touch }: { touch: boolean }) {
+  const pad = usePadNames()
+  const rows = touch ? TOUCHES : pad ? PAD.map(([keys, what]): [string[], string] => [keys.map((k) => (k === 'Left stick' ? k : pad[k])), what]) : KEYS
   return (
     <dl className="controls">
-      {(touch ? TOUCHES : KEYS).map(([keys, what]) => (
+      {rows.map(([keys, what]) => (
         <div key={what}><dt>{keys.map((k) => <kbd key={k}>{k}</kbd>)}</dt><dd>{what}</dd></div>
       ))}
+      {/* Browsers do not count a controller as the player asking for sound. */}
+      {pad && navigator.userActivation?.hasBeenActive === false && <div className="sound-note">Click the page once to turn sound on</div>}
     </dl>
   )
 }

@@ -5,7 +5,8 @@ import { TOOLS } from '../../game/meta'
 import { useApp } from '../../runtime'
 import { nextExchange, REGION_INFO } from '../../story'
 import { playClick } from '../audio'
-import { useCoarse } from '../hooks'
+import { usePadNames, useTouch } from '../device'
+import { Key } from '../Key'
 import { JobIcon, ToolIcon } from '../icons'
 import { TOOL_NAME } from '../labels'
 import { useMenuKeys } from './nav'
@@ -26,7 +27,8 @@ type Tab = (typeof TABS)[number][0]
 const SETTLE = 450
 
 export function Station() {
-  const touch = useCoarse()
+  const touch = useTouch()
+  const pad = usePadNames()
   const { meta, setup, startRun, setScreen, updateMeta } = useApp()
   const [call, setCall] = useState(() => nextExchange(meta))
   const [at, setAt] = useState(0)
@@ -60,6 +62,12 @@ export function Station() {
   useMenuKeys((code) => {
     const n = /^(?:Digit|Numpad)([1-6])$/.exec(code)
     if (n) { show(TABS[Number(n[1]) - 1][0]); return true }
+    if (code === 'TabLeft' || code === 'TabRight') { // a controller's shoulder buttons
+      const i = (TABS.findIndex(([id]) => id === tab) + (code === 'TabRight' ? 1 : TABS.length - 1)) % TABS.length
+      show(TABS[i][0])
+      document.querySelectorAll<HTMLButtonElement>('.tab')[i]?.focus({ preventScroll: true })
+      return true
+    }
     if (code === 'KeyG') { start(); return true }
     if (code === 'Escape') { setScreen('title'); return true }
     return (code === 'Enter' || code === 'Space') && performance.now() < settled.current
@@ -81,11 +89,13 @@ export function Station() {
         </header>
 
         <nav className="tabs" aria-label="Station">
+          {pad && <kbd className="shoulder">{pad.lb}</kbd>}
           {TABS.map(([id, name], i) => (
             <button key={id} type="button" className="tab" aria-current={tab === id ? 'page' : undefined} onClick={() => show(id)}>
-              {!touch && <kbd>{i + 1}</kbd>}{name}{badge[id]}
+              {!touch && !pad && <kbd>{i + 1}</kbd>}{name}{badge[id]}
             </button>
           ))}
+          {pad && <kbd className="shoulder">{pad.rb}</kbd>}
         </nav>
 
         <section className="panel plate" key={tab} aria-label={TABS.find(([id]) => id === tab)![1]}>
@@ -109,7 +119,7 @@ export function Station() {
             <small>Tools</small>
             <strong>{meta.loadout.length ? meta.loadout.map((id) => <span key={id} title={TOOLS[id].name}><ToolIcon id={id} size={22} /><span className="tool-word">{TOOL_NAME[id]}</span></span>) : 'None'}</strong>
           </button>
-          <button ref={go} type="button" className="btn primary go" data-primary onClick={start}>Start descent{!touch && <kbd>G</kbd>}</button>
+          <button ref={go} type="button" className="btn primary go" data-primary onClick={start}>Start descent{!touch && <Key k="G" />}</button>
         </footer>
       </div>
     </main>
