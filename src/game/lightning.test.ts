@@ -60,8 +60,8 @@ describe('lightning', () => {
       const events = types(run(s, 0.1))
       if (events.includes('partBroke')) { broke++; expect(k % 2).toBe(1) }
     }
-    expect(broke).toBeGreaterThan(15)
-    expect(broke).toBeLessThan(60)
+    expect(broke).toBeGreaterThan(7)
+    expect(broke).toBeLessThan(30)
   })
   it('always leaves a parked stock rover time to drive out, forward or back', () => {
     let tried = 0

@@ -234,9 +234,18 @@ function onEvent(e: GameEvent) {
 
 /** Browsers keep sound off until the player does something. Call when they do. */
 export function unlock() {
+  if (!rig) {
+    // Ask iOS to route game sound through media volume, including in silent mode.
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession
+    try {
+      if (session) session.type = 'playback'
+    } catch {
+      // Web Audio can still work when the browser disallows changing the session.
+    }
+  }
   const synth = openSynth()
   openVoices(synth)
-  if (synth.ctx.state !== 'running' && !document.hidden) void synth.ctx.resume()
+  if (synth.ctx.state !== 'running' && !document.hidden) void synth.ctx.resume().catch(() => { /* Retry on the next gesture. */ })
   if (import.meta.env.DEV) Object.assign(window, { __nbAudio: { rig: synth, onEvent, groan, toggleMute, endingMotif, playStoryMotif, playRadio } })
 }
 
@@ -248,8 +257,9 @@ export function installAudio() {
     if (s.screen === 'results' && prev.screen !== 'results' && s.result?.ending && rig) endingMotif(s.result.ending, rig.stage)
   })
   // rAF stops in a hidden tab, so the last levels would hang. Suspend the whole context instead.
-  const onVisibility = () => { if (rig) void (document.hidden ? rig.ctx.suspend() : rig.ctx.resume()) }
-  const gestures = ['pointerdown', 'keydown'] as const
+  const onVisibility = () => { if (rig) void (document.hidden ? rig.ctx.suspend() : rig.ctx.resume()).catch(() => { /* Retry on the next gesture. */ }) }
+  // Safari can require the end of a touch before allowing Web Audio to resume.
+  const gestures = ['pointerdown', 'touchend', 'click', 'keydown'] as const
   gestures.forEach((g) => window.addEventListener(g, unlock, true))
   document.addEventListener('visibilitychange', onVisibility)
   return () => {

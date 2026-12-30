@@ -123,7 +123,7 @@ export const HULL = {
 export const BREAKS = {
   graceTime: 12, // nothing breaks this early
   minGap: 8, // nor this soon after the last break
-  interval: [12, 21], // seconds between breaks when cool
+  interval: [24, 42], // seconds between breaks when cool
   hotFrom: 50, hotRate: 1, // wear runs up to (1 + hotRate) times faster between `hotFrom` and 100 heat
   weights: { seal: 1, cooler: 1, motor: 1, drill: 1, antenna: 0.7 } as Record<PartId, number>,
 }
@@ -268,7 +268,7 @@ export const LIGHTNING = {
   radius: 3.8,
   lead: 0.8, // aims this many seconds ahead of the rover
   offset: [2.5, 7], // and misses that point by this much
-  heat: 18, hull: 12, breakChance: 0.35,
+  heat: 18, hull: 12, breakChance: 0.175,
   landerGap: 5,
 }
 
